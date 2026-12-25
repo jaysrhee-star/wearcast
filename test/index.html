@@ -13,23 +13,26 @@
 <meta name="robots" content="noindex">
 <link rel="apple-touch-icon" href="../icons/icon-180.png">
 <link rel="icon" type="image/png" href="../icons/icon-192.png">
-<link rel="stylesheet" href="style.css?t=13">
+<link rel="stylesheet" href="style.css?t=14">
 </head>
 <body class="locked">
 <header class="top">
   <button id="place" class="place" aria-label="장소 바꾸기"><span id="placeName">위치 확인 중</span><small id="placeSub">WearCast</small></button>
-  <button id="btnClo" class="ic" aria-label="내 옷장"><svg viewBox="0 0 24 24"><path d="M9.500 6.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.500v.7l9 5.200c1 .6.600 1.800-.5 1.800h-17c-1.100 0-1.500-1.200-.5-1.800l9-5.200" stroke-linejoin="round"/></svg></button>
   <button id="btnLoc" class="ic" aria-label="내 위치로 다시 확인"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" class="fill"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
   <button id="btnSet" class="ic" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
 </header>
 <main id="main"></main>
+<nav class="tabs" aria-label="메뉴">
+  <button id="tabLook" aria-current="page"><svg viewBox="0 0 24 24"><path d="M8 4l4 3 4-3 5 4-2.500 4-2-1V20h-9v-9l-2 1L3 8z" stroke-linejoin="round"/></svg>코디</button>
+  <button id="btnClo"><svg viewBox="0 0 24 24"><path d="M9.500 6.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.500v.7l9 5.200c1 .6.600 1.800-.5 1.800h-17c-1.100 0-1.500-1.200-.5-1.800l9-5.200" stroke-linejoin="round"/></svg>내 옷장</button>
+</nav>
 <dialog id="dlg"><div class="dlg-head"><h2 id="dlgT"></h2><button class="ic" id="dlgX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="dlgB"></div></dialog>
 <div id="lock" role="dialog" aria-modal="true" aria-label="PIN 잠금" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="logic.js?t=13"></script>
-<script src="closet.js?t=13"></script>
-<script src="ocr.js?t=13"></script>
-<script src="seg.js?t=13"></script>
-<script src="app.js?t=13"></script>
+<script src="logic.js?t=14"></script>
+<script src="closet.js?t=14"></script>
+<script src="ocr.js?t=14"></script>
+<script src="seg.js?t=14"></script>
+<script src="app.js?t=14"></script>
 </body>
 </html>

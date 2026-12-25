@@ -212,6 +212,14 @@
     if (acc.length > 1) return `${acc.join(', ')}이 함께 있어 색이 강해요. 소품은 무채색으로 눌러 주세요.`;
     return gap > 45 ? '차분한 색끼리 밝고 어두운 차이를 줘서 깔끔해요.' : '비슷한 톤으로 맞춰 차분해 보여요. 밝은 소품을 하나 더하면 좋아요.';
   }
+  /** 추천 옷 하나(item)가 옷장에 있는지. have: 거의 같은 옷, like: 자리와 날씨는 맞지만 색이 다른 옷, 둘 다 없으면 kinds에 대신 입을 만한 종류 */
+  function match(closet, item, f, s) {
+    const l = closet.map(it => ({ it, p: fit(it, item.slot, f, s) })).filter(x => x.p <= 5.2), a = lab(item.hex);
+    const near = l.map(x => { const b = lab(x.it.hex); return { it: x.it, d: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), p: x.p }; }).sort((x, y) => x.d + x.p * 6 - y.d - y.p * 6)[0];
+    const mid = k => Math.abs((k.from + k.to) / 2 - f.step);
+    const kinds = KIND.filter(k => k.slot === item.slot && f.step >= k.from && f.step <= k.to && k.styles.includes(f.style) && !/치마|레인 부츠/.test(k.name)).sort((x, y) => mid(x) - mid(y)).slice(0, 3).map(k => k.name);
+    return { have: near && near.d < 24 ? near.it : null, like: near && near.d >= 24 ? near.it : null, kinds };
+  }
   /** 그림에 내 옷 색·모양 반영 */
   function figOf(f, c) {
     const g = Object.assign({}, f.fig), by = n => c.items.find(i => i.slot === n), o = by('겉옷'), t = by('상의'), b = by('하의'), s = by('신발'), e = c.extra[0];
@@ -219,6 +227,6 @@
     if (t) { g.cTop = t.hex; if (t.own) g.shortTop = /반팔|민소매/.test(t.own.kind); } if (b) { g.cBottom = b.hex; if (b.own) g.shortBottom = b.own.kind === '반바지'; } if (s) { g.cShoes = s.hex; if (s.own) g.boots = /부츠/.test(s.own.kind); } if (e) g.cPoint = e.hex;
     return g;
   }
-  const api = { MAKERS: BRAND.map(b => b[0]), SLOTS, KIND, kindOf, CATS, catOf, dateOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
+  const api = { MAKERS: BRAND.map(b => b[0]), SLOTS, KIND, kindOf, CATS, catOf, dateOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, match, figOf, harmony };
   root.WearCloset = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
