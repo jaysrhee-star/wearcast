@@ -37,11 +37,11 @@
     // 이어진 덩어리 중 작은 조각은 버림
     const lab = new Int32Array(P), size = [0]; for (let s = 0; s < P; s++) { if (m[s] <= 0 || lab[s]) continue; const id = size.length, q = [s]; lab[s] = id; let c = 0; while (q.length) { const i = q.pop(), x = i % w; c++; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < P && m[j] > 0 && !lab[j]) { lab[j] = id; q.push(j); } } size.push(c); }
     const big = Math.max(...size); if (big < P * .015) return null;
-    for (let i = 0; i < P; i++) if (m[i] > 0 && size[lab[i]] < big * .12) m[i] = -3;
+    for (let i = 0; i < P; i++) if (m[i] > 0 && size[lab[i]] < big * .3) m[i] = -3;
     const W = src.width, H = src.height, c = document.createElement('canvas'); c.width = W; c.height = H; const q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(src, 0, 0); const im = q.getImageData(0, 0, W, H), px = im.data; let x0 = W, y0 = H, x1 = 0, y1 = 0;
     for (let y = 0; y < H; y++) { const fy = Math.max(0, Math.min(h - 1, (y + .5) * h / H - .5)), a0 = Math.floor(fy), a1 = Math.min(h - 1, a0 + 1), v = fy - a0;
       for (let x = 0; x < W; x++) { const fx = Math.max(0, Math.min(w - 1, (x + .5) * w / W - .5)), b0 = Math.floor(fx), b1 = Math.min(w - 1, b0 + 1), u = fx - b0;
-        const s = (m[a0 * w + b0] * (1 - u) + m[a0 * w + b1] * u) * (1 - v) + (m[a1 * w + b0] * (1 - u) + m[a1 * w + b1] * u) * v, al = Math.max(0, Math.min(1, s * 1.2 + .4));
+        const s = (m[a0 * w + b0] * (1 - u) + m[a0 * w + b1] * u) * (1 - v) + (m[a1 * w + b0] * (1 - u) + m[a1 * w + b1] * u) * v, al = Math.max(0, Math.min(1, s * 1.2 - .1));
         px[(y * W + x) * 4 + 3] = Math.round(al * 255); if (al > .5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } }
     q.putImageData(im, 0, 0); const r = document.createElement('canvas'); r.width = x1 - x0 + 1; r.height = y1 - y0 + 1; r.getContext('2d').drawImage(c, -x0, -y0); return r;
   }
