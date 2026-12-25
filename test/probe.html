@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>probe</title><pre id="o">실행 중</pre><script>
+const o=document.getElementById('o'),out=[];const log=s=>{out.push(s);o.textContent=out.join('\n')};
+const img=(u,c)=>new Promise(r=>{const i=new Image();if(c)i.crossOrigin='anonymous';i.onload=()=>r(i.naturalWidth+'x'+i.naturalHeight);i.onerror=()=>r('X');i.src=u;setTimeout(()=>r('T'),9000)});
+const B='https://image.uniqlo.com/UQ/ST3/';
+(async()=>{
+for(const p of ['465185','450195','471601','486066','999999','451199','441906'])for(const [n,f] of [['kr',c=>`${B}kr/imagesgoods/${p}/item/krgoods_${c}_${p}_3x4.jpg`],['as',c=>`${B}AsianCommon/imagesgoods/${p}/item/goods_${c}_${p}_3x4.jpg`],['as1',c=>`${B}AsianCommon/imagesgoods/${p}/item/goods_${c}_${p}.jpg`],['ww',c=>`${B}WesternCommon/imagesgoods/${p}/item/goods_${c}_${p}.jpg`]]){
+const cs=Array.from({length:80},(_,i)=>String(i).padStart(2,'0'));const r=await Promise.all(cs.map(async c=>[c,await img(f(c))]));log(p+' '+n+' '+r.filter(x=>x[1]!=='X').map(x=>x.join(':')).join(' '));}
+log('CORS img '+await img(B+'kr/imagesgoods/465185/item/krgoods_69_465185_3x4.jpg',1));
+for(const u of ['https://www.uniqlo.com/kr/ko/products/E465185-000/00','https://www.uniqlo.com/kr/api/commerce/v5/ko/products?q=465185&limit=5&httpFailure=true','https://www.uniqlo.com/kr/api/commerce/v5/ko/products/E465185-000/price-groups/00/details?includeModelSize=false&httpFailure=true']){try{const r=await fetch(u);log('fetch '+r.status+' '+(await r.text()).slice(0,200))}catch(e){log('fetch X '+e.message+' '+u)}}
+log('끝')})()</script>
