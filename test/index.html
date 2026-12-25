@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e8eef2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="WearCast">
+<meta name="format-detection" content="telephone=no">
+<title>WearCast 테스트</title>
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="../icons/icon-180.png">
+<link rel="icon" type="image/png" href="../icons/icon-192.png">
+<link rel="stylesheet" href="style.css?t=1">
+</head>
+<body class="locked">
+<header class="top">
+  <button id="place" class="place" aria-label="장소 바꾸기"><span id="placeName">위치 확인 중</span><small id="placeSub">WearCast</small></button>
+  <button id="btnClo" class="ic" aria-label="내 옷장"><svg viewBox="0 0 24 24"><path d="M9.500 6.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.500v.7l9 5.200c1 .6.600 1.800-.5 1.800h-17c-1.100 0-1.500-1.200-.5-1.800l9-5.200" stroke-linejoin="round"/></svg></button>
+  <button id="btnLoc" class="ic" aria-label="내 위치로 다시 확인"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" class="fill"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  <button id="btnSet" class="ic" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+</header>
+<main id="main"></main>
+<dialog id="dlg"><div class="dlg-head"><h2 id="dlgT"></h2><button class="ic" id="dlgX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="dlgB"></div></dialog>
+<div id="lock" role="dialog" aria-modal="true" aria-label="PIN 잠금" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="logic.js?t=1"></script>
+<script src="closet.js?t=1"></script>
+<script src="ocr.js?t=1"></script>
+<script src="app.js?t=1"></script>
+</body>
+</html>

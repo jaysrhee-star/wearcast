@@ -1,0 +1,396 @@
+/* WearCast 화면 */
+(function () {
+  'use strict';
+  const L = window.WearLogic, VER = 'v2 테스트', KEY = 'wearcast-test.v1';
+  const $ = s => document.querySelector(s), r0 = L.r0;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
+  try { P = Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  if (!L.ACT[P.act]) P.act = 'daily';
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} };
+  // 옷장: 별도 저장. 읽지 못하면 원본을 지우지 않고 따로 보관
+  const K = window.WearCloset, CK = 'wearcast-test.closet';
+  let closet = [], D = null; // D: 작성 중인 옷 (잠금이 걸려도 유지)
+  { const raw = localStorage.getItem(CK); if (raw) try { closet = K.merge([], JSON.parse(raw).items); } catch (e) { try { localStorage.setItem(CK + '.damaged', raw); } catch (e2) {} } }
+  function saveCloset(next) {
+    try { localStorage.setItem(CK, JSON.stringify({ v: 1, items: next })); closet = next; return true; }
+    catch (e) { alert('저장 공간이 부족해 저장하지 못했어요. 옷 사진을 빼고 저장하거나, 쓰지 않는 옷을 지워 주세요.'); return false; }
+  }
+  // mode: 'here' 내 위치 / 'city' 직접 고른 곳 / 'trip' 여행·출장
+  let U = { mode: 'here', place: null, data: null, at: 0, day: 0, look: 0, own: true, trip: null, err: null, busy: false, stale: false };
+  let seq = 0, locked = true;
+
+  // ---------- 그림 ----------
+  const cloud = '<path class="w-cloud" d="M9 22a5 5 0 0 1 .6-9.9A7 7 0 0 1 23 13.6 4.3 4.3 0 0 1 23 22z"/>';
+  const I = {
+    clear: '<circle class="w-sun" cx="16" cy="16" r="7"/>', partly: '<circle class="w-sun" cx="20" cy="11" r="6"/>' + cloud, cloud,
+    fog: '<path class="w-line" d="M7 11h18M5 16h18M9 21h16"/>', rain: `<g transform="translate(0 -4)">${cloud}</g><path class="w-drop" d="M11 22l-1.5 5M17 22l-1.5 5M23 22l-1.5 5"/>`,
+    snow: `<g transform="translate(0 -4)">${cloud}</g><g class="w-snow"><circle cx="10" cy="23" r="1.9"/><circle cx="16" cy="26" r="1.9"/><circle cx="22" cy="23" r="1.9"/></g>`,
+    storm: `<g transform="translate(0 -4)">${cloud}</g><path class="w-bolt" d="M17 19l-5 6h4l-1.5 5 5.500-7h-4z"/>`,
+    wind: '<path class="w-line" fill="none" d="M4 12h15a3.500 3.500 0 1 0-3.500-3.500M4 17h20a3.500 3.500 0 1 1-3.500 3.500M4 22h9"/>',
+    heat: '<path class="w-hot" d="M16 4a3 3 0 0 0-3 3v11a6 6 0 1 0 6 0V7a3 3 0 0 0-3-3z"/>', cold: '<path class="w-cold" d="M16 4a3 3 0 0 0-3 3v11a6 6 0 1 0 6 0V7a3 3 0 0 0-3-3z"/>'
+  };
+  I.rise = I.heat; I.drop = I.cold;
+  const icon = (k, label) => `<svg viewBox="0 0 32 32" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${I[k] || I.cloud}</svg>`;
+  function figure(f) {
+    const sk = '#d9ab87', st = 'stroke="rgba(20,30,36,.28)" stroke-width="1.2" stroke-linejoin="round"', o = [];
+    const el = (d, c) => o.push(`<path d="${d}" fill="${c}" ${st}/>`);
+    // 다리·하의
+    if (f.shortBottom) { el('M50 168h9v46h-9zM73 168h9v46h-9z', sk); el('M46 122h40l2 54H69l-3-26-3 26H44z', f.cBottom); }
+    else el('M46 122h40l1 92H70l-4-62-4 62H45z', f.cBottom);
+    // 신발
+    if (f.boots) el('M44 198h18v26H38v-5l6-4zM70 198h18v17l6 4v5H70z', f.cShoes); else el('M46 212h16v12H37v-4zM70 212h16l9 8v4H70z', f.cShoes);
+    // 팔
+    const arm = f.outer ? f.cOuter : f.shortTop ? sk : f.cTop;
+    if (!f.outer && f.shortTop) { el('M35 82l-7 42h9l8-38zM97 82l7 42h-9l-8-38z', sk); el('M44 60l-12 26 12 6 6-14zM88 60l12 26-12 6-6-14z', f.cTop); }
+    else { const w = /puffer/.test(f.outer) ? 4 : 0; el(`M44 60l-${14 + w} 62 ${11 + w} 3 12-46zM88 60l${14 + w} 62-${11 + w} 3-12-46z`, arm); }
+    el(f.gloves ? 'M29 121l11 3-1 10-9 0zM103 121l-11 3 1 10 9 0z' : 'M30 122l9 2-1 8-7 0zM102 122l-9 2 1 8 7 0z', f.gloves ? f.cPoint : sk);
+    // 목·상의
+    el('M60 46h12v14H60z', sk); el('M56 56q10 7 20 0l14 6-3 66H45l-3-66z', f.cTop);
+    // 겉옷 (앞을 열어 안쪽 색이 보임)
+    if (f.outer) {
+      const b = { jacket: 130, puffer: 134, coat: 176, 'long-puffer': 186 }[f.outer], x = /puffer/.test(f.outer) ? 4 : 0;
+      el(`M55 55l-13 5-${3 + x} ${b - 60}h${20 + x}l1-${b - 78}zM77 55l13 5 ${3 + x} ${b - 60}h-${20 + x}l-1-${b - 78}z`, f.cOuter);
+      if (x) for (let y = 78; y < b - 6; y += 16) o.push(`<path d="M${38} ${y}h20M${74} ${y}h20" stroke="rgba(20,30,36,.28)" stroke-width="1.2"/>`);
+    }
+    // 머리
+    o.push(`<circle cx="66" cy="32" r="16" fill="${sk}" ${st}/>`);
+    o.push(`<path d="M50 32a16 16 0 0 1 32 0q-5-9-16-9t-16 9z" fill="#3a2d26"/>`);
+    if (f.scarf) { el('M54 47q12 8 24 0l2 9q-14 9-28 0z', f.cPoint); el('M70 56l9-2 2 30-9 1z', f.cPoint); }
+    if (f.glasses) o.push('<path d="M54 31h10v4a5 4 0 0 1-10 0zM68 31h10v4a5 4 0 0 1-10 0z" fill="#1d1d20"/><path d="M64 32h4" stroke="#1d1d20" stroke-width="2"/>');
+    if (f.beanie) { el('M49 28q1-17 17-17t17 17v4H49z', f.cPoint); o.push(`<circle cx="66" cy="9" r="4.500" fill="${f.cPoint}" ${st}/>`); }
+    else if (f.cap) el('M50 25q1-12 16-12t16 12l14 3v3H50z', f.cPoint);
+    if (f.umbrella) { o.push('<path d="M106 92v52q0 6-5 6" fill="none" stroke="#5a6b75" stroke-width="2.500" stroke-linecap="round"/>'); el('M106 82l-6 44q6 5 12 0z', f.cPoint); }
+    return `<svg class="fig" viewBox="22 0 94 230" role="img" aria-label="추천 옷차림 그림">${o.join('')}</svg>`;
+  }
+
+  // ---------- 통신 ----------
+  async function getJson(url) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
+    try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('http_' + r.status); return await r.json(); } finally { clearTimeout(tm); }
+  }
+  const HOURLY = 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,snowfall,weather_code,wind_speed_10m,uv_index';
+  async function forecast(pl, days) { // 위치는 약 1km 단위로 줄여서 보냄
+    const q = new URLSearchParams({ latitude: pl.lat.toFixed(2), longitude: pl.lon.toFixed(2), hourly: HOURLY, wind_speed_unit: 'ms', timezone: 'auto', forecast_days: String(days) });
+    return L.parseForecast(await getJson('https://api.open-meteo.com/v1/forecast?' + q));
+  }
+  async function searchCity(q) {
+    const mine = L.findCity(q); let more = [];
+    if (q.length >= 2) try {
+      const j = await getJson('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: '6', language: 'ko', format: 'json' }));
+      more = (j.results || []).filter(c => isFinite(c.latitude) && isFinite(c.longitude)).map(c => ({ name: c.name, lat: c.latitude, lon: c.longitude, area: [c.country, c.admin1].filter(Boolean).join(' ') }));
+    } catch (e) { if (!mine.length) throw e; }
+    return mine.concat(more.filter(c => !mine.some(m => L.km(m.lat, m.lon, c.lat, c.lon) < 15))).slice(0, 8);
+  }
+  function position() {
+    return new Promise((ok, no) => {
+      if (!navigator.geolocation) return no({ code: 0 });
+      navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { timeout: 15000, maximumAge: 0 });
+    });
+  }
+
+  async function load(place, days) {
+    const my = ++seq; U.busy = true; U.err = null; render();
+    try {
+      const d = await forecast(place, days);
+      if (my !== seq) return;
+      U.place = place; U.data = d; U.at = Date.now(); U.stale = false;
+      if (U.mode === 'here') { P.last = { place, data: { offset: d.offset, hours: d.hours }, at: U.at }; save(); }
+    } catch (e) {
+      if (my !== seq) return;
+      const l = P.last, same = l && L.km(l.place.lat, l.place.lon, place.lat, place.lon) < 25;
+      U.place = place;
+      if (U.mode === 'here' && same && Date.now() - l.at < 2 * 864e5) { U.data = l.data; U.at = l.at; U.stale = true; }
+      else { U.data = null; U.err = navigator.onLine ? '날씨 서버에 연결하지 못했어요.' : '오프라인이에요. 연결되면 다시 시도해 주세요.'; }
+    }
+    U.busy = false; render();
+  }
+  /** 내 위치 확인 → 그곳 날씨로 추천. 앱을 열 때, 위치 버튼을 누를 때 실행 */
+  async function here() {
+    const my = ++seq; U.mode = 'here'; U.trip = null; U.err = null; U.busy = true; U.day = firstDay(); render();
+    let pos;
+    try { pos = await position(); } catch (e) {
+      if (my !== seq) return;
+      U.busy = false; U.place = null; U.data = null;
+      U.err = e && e.code === 1 ? '위치 권한이 꺼져 있어요. 휴대폰 설정에서 이 브라우저의 위치 접근을 허용하거나, 지역을 직접 골라 주세요.' : '현재 위치를 찾지 못했어요. 다시 시도하거나 지역을 직접 골라 주세요.';
+      return render();
+    }
+    if (my !== seq) return;
+    load({ lat: pos.lat, lon: pos.lon, name: L.nearest(pos.lat, pos.lon) }, 8);
+  }
+  const firstDay = () => new Date().getHours() >= 20 ? 1 : 0; // 밤 8시 이후에는 내일을 먼저 보여 줌
+  function city(c) { U.mode = 'city'; U.trip = null; U.day = 0; load({ lat: c.lat, lon: c.lon, name: c.name }, 8); }
+
+  // ---------- 화면 ----------
+  const DOW = '일월화수목금토', dow = d => DOW[new Date(d + 'T00:00:00Z').getUTCDay()], md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const rng = (a, b) => r0(a) === r0(b) ? `${r0(a)}°` : `${r0(a)}° ~ ${r0(b)}°`;
+  const dayName = (i, d) => ['오늘', '내일', '모레'][i] || `${md(d)}(${dow(d)})`;
+  function render() {
+    if (locked) return;
+    $('#placeName').textContent = U.place ? U.place.name : U.busy ? '위치 확인 중' : '지역 선택';
+    const hm = U.at ? new Date(U.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
+    $('#placeSub').textContent = U.busy ? '날씨를 확인하고 있어요' : U.mode === 'trip' && U.trip ? `${md(U.trip.from)} ~ ${md(U.trip.to)} ${U.trip.act === 'work' ? '출장' : '여행'}` : U.data ? `${U.stale ? '연결 안 됨 · 저장된 날씨 ' : U.mode === 'here' ? '내 위치 기준 · ' : '직접 고른 지역 · '}${hm}` : 'WearCast';
+    const m = $('#main');
+    if (U.busy && (!U.data || U.mode === 'trip')) { m.innerHTML = '<div class="card msg wide2"><p>내 위치와 날씨를 확인하고 있어요.<br><span class="mut">위치 허용 창이 뜨면 ‘허용’을 눌러 주세요.</span></p></div>'; return; }
+    if (U.err || !U.data) { m.innerHTML = `<div class="card msg wide2"><h2>날씨를 보여 드릴 수 없어요</h2><p class="mut">${esc(U.err || '')}</p><div class="chips" style="justify-content:center"><button class="btn" data-a="retry">다시 시도</button><button class="btn sec" data-a="place">지역 직접 고르기</button></div></div>`; return; }
+    m.innerHTML = U.mode === 'trip' ? tripView() : dayView();
+  }
+  function dayView() {
+    const now = L.localNow(U.data.offset), d0 = now.slice(0, 10), H = U.data.hours, list = [];
+    for (let i = 0; i < 4; i++) { const s = L.summarize(H, L.addDays(d0, i), now); if (s) list.push(s); }
+    if (!list.length) return '<div class="card msg wide2"><p>예보가 오래됐어요.</p><button class="btn" data-a="retry">다시 확인</button></div>';
+    if (U.day >= list.length) U.day = 0;
+    const s = list[U.day], f = L.outfit(s, { act: P.act, sens: P.sens, look: isOwn() ? 0 : U.look }), mine = myCombo(f, s), ch = L.changes(H, now);
+    const hrs = H.filter(x => x.date === s.date && (s.date !== d0 || x.h >= Number(now.slice(11, 13))));
+    return `<nav class="days" aria-label="날짜">${list.map((x, i) => `<button class="day" data-day="${i}" aria-pressed="${i === U.day}"><b>${dayName(L.dayDiff(d0, x.date), x.date)}</b>${icon(x.kind, L.KIND_KO[x.kind])}<span>${r0(x.tMin)}°/${r0(x.tMax)}°</span></button>`).join('')}</nav>
+      <section class="hero"><div><div class="c">${L.KIND_KO[s.kind]}, ${f.stepKo}</div><div class="t">${r0(s.tMin)}°<span aria-label="에서"> / </span>${r0(s.tMax)}°</div><div class="f">체감 ${rng(s.fMin, s.fMax)}</div>
+        <dl>${s.pop != null ? `<div><dt>강수확률</dt><dd>${r0(s.pop)}%</dd></div>` : ''}${s.snow >= 0.5 ? `<div><dt>눈</dt><dd>${s.snow}cm</dd></div>` : s.mm >= 0.5 ? `<div><dt>비</dt><dd>${s.mm}mm</dd></div>` : ''}<div><dt>바람</dt><dd>${r0(s.wind)}m/s</dd></div>${s.uv >= 3 ? `<div><dt>자외선</dt><dd>${r0(s.uv)}</dd></div>` : ''}</dl></div>${figure(mine ? K.figOf(f, mine) : f.fig)}</section>
+      <section class="card"><h3>무엇을 하나요?</h3><form class="plan" data-plan><input name="q" placeholder="예: 등산, 결혼식, 부산 출장" aria-label="할 일 입력" autocomplete="off" enterkeyhint="done"><button class="btn">추천</button></form>
+        <div class="chips">${Object.entries(L.ACT).map(([k, a]) => `<button class="chip" data-act="${k}" aria-pressed="${k === P.act}">${a.ko}</button>`).join('')}<button class="chip" data-a="trip">여행·출장</button></div></section>
+      ${wearCard(f, `${dayName(L.dayDiff(d0, s.date), s.date)} ${L.ACT[P.act].ko} 옷차림`, mine)}
+      <section class="chg" aria-label="날씨 변화">${ch.length ? ch.map(c => `<div class="${c.on ? 'on' : ''}">${icon(c.kind)}<div><b>${esc(c.title)}</b><p>${esc(c.body)}</p><p class="mut">${esc(c.tip)}</p></div></div>`).join('') : `<div>${icon('clear')}<div><b>큰 날씨 변화가 없어요</b><p class="mut">앞으로 며칠간 눈·비, 무더위, 강추위, 강풍 예보가 없어요.</p></div></div>`}</section>
+      <section class="card wide2"><h3>시간별 날씨</h3><div class="hrs" tabindex="0" aria-label="시간별 날씨">${hrs.map(x => `<div>${x.h}시${icon(L.kindOf(x.code), L.KIND_KO[L.kindOf(x.code)])}<b>${r0(x.temp)}°</b><small>체감 ${r0(x.feel)}°</small><small>${x.pop ? r0(x.pop) + '%' : ''}</small></div>`).join('')}</div></section>${foot()}`;
+  }
+  const isOwn = () => U.own && closet.length > 0;
+  function myCombo(f, s) { if (!isOwn()) return null; const l = K.combos(closet, f, s); if (!l.length) return null; const c = l[U.look % l.length]; c.n = l.length; return c; }
+  const pic = i => i.photo ? `<img class="th" src="${i.photo}" alt="">` : `<span class="sw" style="background:${i.hex}"></span>`;
+  const seg = () => closet.length ? `<div class="seg"><button data-own="1" aria-pressed="${U.own}">내 옷으로</button><button data-own="0" aria-pressed="${!U.own}">추천 코디</button></div>` : `<button class="btn sec wide" data-a="closet" style="margin-top:12px">내 옷 등록하고 코디 받기</button>`;
+  function ownCard(f, title, c) {
+    const miss = c.items.filter(i => i.missing);
+    return `<section class="card"><div class="look"><div><h3>${esc(title)}</h3><p class="mut">내 옷장 코디 ${c.n > 1 ? `${U.look % c.n + 1}/${c.n}` : ''}</p></div>${c.n > 1 ? '<button class="btn sec" data-a="look">다른 코디</button>' : ''}</div>${seg()}
+      <ul class="wear">${c.items.map(i => i.missing ? `<li><span>${i.slot}</span><span class="sw" style="background:${i.hex}"></span><span class="mut">맞는 옷이 없어요. 추천: ${i.color} ${esc(i.text)}</span></li>` : `<li><span>${i.slot}</span>${pic(i.own)}<span><b>${i.color}</b> ${esc(i.text)} <span class="mut">${esc([i.own.size, i.own.brand].filter(Boolean).join(' · '))}</span></span></li>`).join('')}
+      ${c.extra.map(i => `<li><span>소품</span>${pic(i)}<span><b>${i.color}</b> ${esc(i.name || i.kind)}</span></li>`).join('')}
+      ${f.extra.filter(e => !c.extra.some(x => e.text.indexOf(x.kind) >= 0)).map(e => `<li><span>챙기기</span><span class="sw none"></span><span><b>${esc(e.text)}</b> <span class="mut">${esc(e.why)}</span></span></li>`).join('')}</ul>
+      <p class="mut" style="margin-top:8px">${esc(c.why)}</p>${f.tips.length ? `<ul class="tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${miss.length ? '<button class="btn sec wide" data-a="closet" style="margin-top:12px">옷장에 옷 추가</button>' : ''}</section>`;
+  }
+  function wearCard(f, title, c) {
+    if (c) return ownCard(f, title, c);
+    const none = isOwn() && U.mode !== 'trip';
+    return `<section class="card"><div class="look"><div><h3>${esc(title)}</h3><p class="mut">${esc(f.look.name)}</p></div><button class="btn sec" data-a="look">다른 코디</button></div>${U.mode === 'trip' ? '' : seg()}${none ? '<p class="mut" style="margin-top:10px">이 날씨와 할 일에 맞는 내 옷이 아직 없어 추천 코디를 보여 드려요.</p>' : ''}
+      <ul class="wear">${f.items.map(i => `<li><span>${i.slot}</span><span class="sw" style="background:${i.hex}"></span><span><b>${i.color}</b> ${esc(i.text)}</span></li>`).join('')}
+      <li><span>포인트</span><span class="sw" style="background:${f.look.pointHex}"></span><span><b>${f.look.point}</b> 소품 (${f.act === 'run' ? '모자, 양말' : f.style === 'formal' ? '넥타이, 스카프' : f.extra.some(e => /목도리/.test(e.text)) ? '목도리, 가방' : '가방, 양말, 모자'})</span></li>
+      ${f.extra.map(e => `<li><span>챙기기</span><span class="sw none"></span><span><b>${esc(e.text)}</b> <span class="mut">${esc(e.why)}</span></span></li>`).join('')}</ul>
+      <p class="mut" style="margin-top:8px">${esc(f.look.why)}</p>${f.tips.length ? `<ul class="tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>`;
+  }
+  function tripView() {
+    const T = U.trip, H = U.data.hours, now = L.localNow(U.data.offset), days = [];
+    for (let d = T.from; d <= T.to; d = L.addDays(d, 1)) { const s = L.summarize(H, d, now); if (s) days.push(s); }
+    const back = '<button class="btn sec wide wide2" data-a="here">내 위치 날씨로 돌아가기</button>';
+    if (!days.length) return `<div class="card msg wide2"><h2>아직 예보가 없는 날짜예요</h2><p class="mut">예보는 오늘부터 약 2주까지만 나와요. 출발이 가까워지면 다시 확인해 주세요.</p><button class="btn" data-a="trip">날짜 바꾸기</button></div>${back}`;
+    const outs = days.map(s => L.outfit(s, { act: T.act, sens: P.sens, look: U.look })), pk = L.packing(outs), miss = L.dayDiff(T.from, T.to) + 1 - days.length;
+    if (U.day >= days.length) U.day = 0;
+    const f = outs[U.day], s = days[U.day], lo = Math.min(...days.map(x => x.tMin)), hi = Math.max(...days.map(x => x.tMax));
+    return `<section class="hero"><div><div class="c">${esc(U.place.name)} ${days.length}일</div><div class="t">${r0(lo)}° / ${r0(hi)}°</div><div class="f">${days.some(x => x.snow >= 0.5) ? '눈 오는 날이 있어요' : days.some(x => x.mm >= 1) ? '비 오는 날이 있어요' : '큰 눈비는 없어요'}</div></div>${figure(f.fig)}</section>
+      <section class="card"><h3>날짜별 날씨</h3>${days.map((x, i) => `<button class="row" data-day="${i}" aria-pressed="${i === U.day}"><span style="width:28px">${icon(x.kind, L.KIND_KO[x.kind])}</span><span style="flex:1">${i === U.day ? '<b>' : ''}${md(x.date)}(${dow(x.date)}) ${L.KIND_KO[x.kind]}${i === U.day ? '</b>' : ''}</span><span>${r0(x.tMin)}° / ${r0(x.tMax)}°</span></button>`).join('')}${miss > 0 ? `<p class="mut">나머지 ${miss}일은 아직 예보가 없어요.</p>` : ''}</section>
+      ${wearCard(f, `${md(s.date)}(${dow(s.date)}) ${L.ACT[T.act].ko} 옷차림`)}
+      <section class="card"><h3>짐 목록</h3>${pk.items.map(i => `<div class="row"><span><span class="mut">${i.slot}</span> ${esc(i.text)}</span><span class="mut">${i.days}일</span></div>`).join('')}${pk.extra.map(i => `<div class="row"><span><span class="mut">소품</span> ${esc(i.text)}</span><span class="mut">${i.days}일</span></div>`).join('')}<p class="mut">숫자는 그 옷이 맞는 날 수예요.</p></section>
+      ${back}<button class="btn sec wide wide2" data-a="trip">목적지·날짜 바꾸기</button>${foot()}`;
+  }
+  const foot = () => `<p class="foot wide2">날씨 데이터: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). 날씨 변화 안내는 이 앱의 자체 기준이며 기상청 특보가 아니에요. 위험한 날씨에는 기상청 특보를 확인하세요. WearCast ${VER}</p>`;
+
+  // ---------- 대화상자 ----------
+  const dlg = $('#dlg');
+  function open(t, h, f) { $('#dlgT').textContent = t; $('#dlgB').innerHTML = h; if (!dlg.open) dlg.showModal(); if (f) f($('#dlgB')); }
+  $('#dlgX').onclick = () => dlg.close(); dlg.addEventListener('click', e => { if (e.target === dlg && !D) dlg.close(); });
+  function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
+  const pickerHtml = (q, ph) => `<form class="plan" data-s><input name="c" value="${esc(q || '')}" placeholder="${ph}" aria-label="도시 이름" autocomplete="off" enterkeyhint="search"><button class="btn">찾기</button></form><div data-r style="margin-top:8px"></div>`;
+  function picker(b, onPick) {
+    const R = b.querySelector('[data-r]'), F = b.querySelector('[data-s]'); let n = 0;
+    const show = list => { R.innerHTML = list.map((c, i) => `<button type="button" class="row" data-i="${i}"><b>${esc(c.name)}</b><span class="mut">${esc(c.area)}</span></button>`).join(''); R.querySelectorAll('[data-i]').forEach(x => { x.onclick = () => onPick(list[x.dataset.i], R); }); };
+    const go = async () => {
+      const q = F.c.value.trim(), my = ++n; if (!q) return;
+      R.innerHTML = '<p class="mut">찾는 중…</p>';
+      try { const l = await searchCity(q); if (my !== n) return; if (l.length) show(l); else R.innerHTML = '<p class="mut">찾지 못했어요. 도시 이름만 넣거나 영문으로 입력해 보세요.</p>'; }
+      catch (e) { if (my === n) R.innerHTML = '<p class="mut">검색 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.</p>'; }
+    };
+    F.onsubmit = e => { e.preventDefault(); go(); }; if (F.c.value) go();
+  }
+  function placeDlg() {
+    open('어디 날씨를 볼까요?', `<button class="btn wide" data-h>내 위치로 확인</button>${pickerHtml('', '예: 강릉, 도쿄')}`, b => { b.querySelector('[data-h]').onclick = () => { dlg.close(); here(); }; picker(b, c => { dlg.close(); city(c); }); });
+  }
+  function tripDlg(q, act) {
+    const t = L.localNow(-new Date().getTimezoneOffset() * 60).slice(0, 10), T = U.trip || {}; let pick = U.mode === 'trip' && !q ? U.place : null;
+    open('여행·출장', `<p class="mut">목적지가 어디인가요? 그곳 날씨로 옷과 짐을 추천해요.</p>${pickerHtml(q, '예: 부산, 오사카')}
+      <p data-p style="font-weight:650;margin-top:8px">${pick ? '목적지: ' + esc(pick.name) : ''}</p>
+      <div class="two"><label class="f">출발<input type="date" name="from" value="${T.from || t}" min="${t}"></label><label class="f">도착(마지막 날)<input type="date" name="to" value="${T.to || L.addDays(t, 2)}" min="${t}"></label></div>
+      <label class="f">주로 할 일<select name="act">${Object.entries(L.ACT).map(([k, a]) => `<option value="${k}" ${k === (act || T.act || 'daily') ? 'selected' : ''}>${k === 'daily' ? '관광' : k === 'work' ? '출장 업무' : a.ko}</option>`).join('')}</select></label>
+      <button class="btn wide" data-go style="margin-top:14px">날씨와 옷 보기</button>`, b => {
+      picker(b, (c, R) => { pick = c; b.querySelector('[data-p]').textContent = '목적지: ' + c.name; R.innerHTML = ''; });
+      b.querySelector('[data-go]').onclick = () => {
+        const g = n => b.querySelector(`[name=${n}]`).value, from = g('from'), to = g('to');
+        if (!pick) return toast('목적지를 검색해서 골라 주세요');
+        if (!from || !to || to < from) return toast('날짜를 확인해 주세요');
+        if (L.dayDiff(from, to) > 30) return toast('기간은 31일까지 넣을 수 있어요');
+        dlg.close(); U.mode = 'trip'; U.trip = { from, to, act: g('act') }; U.day = 0; U.look = 0; load({ lat: pick.lat, lon: pick.lon, name: pick.name }, 16);
+      };
+    });
+  }
+  function setDlg() {
+    const S = [[-1, '더위를 많이 타요'], [0, '보통이에요'], [1, '추위를 많이 타요']];
+    open('설정', `<h3>체질</h3><div class="chips">${S.map(([v, t]) => `<button class="chip" data-v="${v}" aria-pressed="${v === P.sens}">${t}</button>`).join('')}</div><p class="mut" style="margin-top:8px">한 단계 얇거나 두꺼운 쪽으로 추천을 조절해요.</p>
+      <h3 style="margin-top:18px">PIN 잠금</h3><p class="mut">${Lock.on() ? '켜짐. 앱을 열 때와 1분 넘게 떠났다 돌아올 때 PIN을 물어요.' : '꺼짐. 누구나 이 기기에서 앱을 열 수 있어요.'}</p><div class="chips" data-l>${Lock.on() ? '<button class="chip" data-k2="change">PIN 변경</button><button class="chip" data-k2="off">잠금 끄기</button><button class="chip" data-k2="lock">지금 잠그기</button>' : '<button class="chip" data-k2="setup">PIN 설정</button>'}</div>
+      <h3 style="margin-top:18px">위치 정보</h3><p class="mut">앱을 열 때마다 내 위치를 확인해요. 위치는 약 1km 단위로 줄여 날씨 서버(Open-Meteo)에만 보내고, 마지막 위치와 날씨는 이 기기에만 저장해요.</p>
+      <h3 style="margin-top:18px">홈 화면에 추가</h3><p class="mut">아이폰: Safari 공유 버튼에서 ‘홈 화면에 추가’. 안드로이드: Chrome 메뉴에서 ‘홈 화면에 추가’.</p><p class="mut" style="margin-top:18px">WearCast ${VER}</p>`, b => {
+      b.querySelector('[data-l]').addEventListener('click', e => { const k = e.target.dataset.k2; if (k) { dlg.close(); Lock[k](); } });
+      b.querySelectorAll('[data-v]').forEach(x => { x.onclick = () => { P.sens = Number(x.dataset.v); save(); render(); b.querySelectorAll('[data-v]').forEach(y => y.setAttribute('aria-pressed', y === x)); }; });
+    });
+  }
+
+  // ---------- 동작 ----------
+  $('#place').onclick = placeDlg; $('#btnSet').onclick = setDlg; $('#btnLoc').onclick = here; $('#btnClo').onclick = closetDlg;
+  $('#main').addEventListener('click', e => {
+    const t = e.target.closest('[data-day],[data-act],[data-own],[data-a]'); if (!t) return;
+    if (t.dataset.day) { U.day = Number(t.dataset.day); U.look = 0; render(); }
+    else if (t.dataset.act) { P.act = t.dataset.act; U.look = 0; save(); render(); }
+    else if (t.dataset.own) { U.own = t.dataset.own === '1'; U.look = 0; render(); }
+    else ({ closet: closetDlg, look: () => { U.look++; render(); }, trip: () => tripDlg(), here, place: placeDlg, retry: () => refresh() })[t.dataset.a]();
+  });
+  $('#main').addEventListener('submit', e => {
+    if (!e.target.matches('[data-plan]')) return; e.preventDefault();
+    const q = e.target.q.value.trim(); if (!q) return; const r = L.readPlan(q);
+    if (r.trip) { const c = L.findCity(q)[0]; return tripDlg(c ? c.name : q.replace(/(여행|출장|관광|휴가).*/, '').trim(), r.act); }
+    if (!r.act) return toast('할 일을 찾지 못했어요. 아래 버튼에서 골라 주세요');
+    P.act = r.act; U.look = 0; save(); render(); toast(`‘${L.ACT[r.act].ko}’에 맞춰 추천했어요`);
+  });
+  // ---------- 옷장 ----------
+  function closetDlg() {
+    D = null;
+    open('내 옷장', `<button class="btn wide" data-add>옷 추가</button><div class="clo">${closet.length ? K.SLOTS.map(sl => { const l = closet.filter(i => K.kindOf(i.kind).slot === sl).sort((a, b) => b.at - a.at); return l.length ? `<h3>${sl} ${l.length}</h3>` + l.map(i => `<button class="row" data-e="${i.id}">${pic(i)}<span class="g"><b>${esc(i.name || i.kind)}</b><br><span class="mut">${esc([i.color, i.size, i.brand].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }).join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
+      <div class="chips" style="margin-top:18px">${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>`, b => {
+      b.querySelector('[data-add]').onclick = () => itemDlg({ kind: '맨투맨·후드', color: '블랙', hex: K.COLORS.블랙, thick: 0, isNew: true });
+      b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => itemDlg(Object.assign({}, closet.find(i => i.id === x.dataset.e))); });
+      const ex = b.querySelector('[data-exp]'); if (ex) ex.onclick = exportCloset;
+      const f = b.querySelector('[data-f]'); b.querySelector('[data-imp]').onclick = () => f.click();
+      f.onchange = async () => { try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'wearcast' || !Array.isArray(j.items)) throw 0; const n = closet.length; if (saveCloset(K.merge(closet, j.items))) { closetDlg(); render(); toast(`옷 ${closet.length - n}벌을 더했어요`); } } catch (e) { toast('WearCast 백업 파일이 아니에요'); } };
+    });
+  }
+  async function exportCloset() {
+    const name = `WearCast-옷장-${L.localNow(-new Date().getTimezoneOffset() * 60).slice(0, 10)}.json`, file = new File([JSON.stringify({ app: 'wearcast', v: 1, items: closet })], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) try { return await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  const FLD = [['name', '이름 (선택)', '예: 회사용 니트'], ['size', '사이즈', '예: 100 (L), 32, 270'], ['brand', '브랜드', ''], ['material', '소재', '예: 면 80%, 폴리에스터 20%'], ['code', '품번', ''], ['care', '세탁', '예: 드라이클리닝']];
+  function itemDlg(d) {
+    D = d; const mine = D;
+    open(D.isNew ? '옷 추가' : '옷 수정', `<div class="shot"><button class="btn" data-lab>라벨 찍기<br><small>사이즈·소재 읽기</small></button><button class="btn sec" data-gar>옷 사진 찍기<br><small>색상 찾기</small></button></div><input type="file" accept="image/*" data-lf hidden><input type="file" accept="image/*" data-gf hidden>
+      <p class="stat" data-st role="status"></p><div data-raw></div><div data-find></div>
+      <label class="f">종류<select name="kind">${K.SLOTS.map(sl => `<optgroup label="${sl}">${K.KIND.filter(k => k.slot === sl).map(k => `<option>${k.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <div class="f" style="margin-top:12px;font-size:14px;color:var(--mut)">색상 <b data-cn style="color:var(--ink)"></b><div class="cols">${Object.entries(K.COLORS).map(([n, h]) => `<button type="button" data-c="${n}" aria-label="${n}" title="${n}"><i style="background:${h}"></i></button>`).join('')}</div></div>
+      ${FLD.map(([k, t, ph]) => `<label class="f">${t}<input name="${k}" placeholder="${ph}" autocomplete="off"></label>`).join('')}
+      <label class="f">두께<select name="thick"><option value="-1">얇은 편</option><option value="0">보통</option><option value="1">두꺼운 편</option></select></label>
+      <label class="f">메모<textarea name="note" placeholder="예: 살짝 큼, 검정 바지와 잘 어울림"></textarea></label><div data-ph style="margin-top:12px"></div>
+      <button class="btn wide" data-save style="margin-top:16px">저장</button><button class="btn sec wide" data-back style="margin-top:8px">옷장으로</button>${D.isNew ? '' : '<button class="btn sec wide del" data-del style="margin-top:8px">이 옷 지우기</button>'}`, b => {
+      const q = s => b.querySelector(s), live = () => D === mine && document.contains(q('[data-st]') || document.createElement('i'));
+      const fill = () => {
+        if (!live()) return;
+        ['kind', 'thick', 'note'].concat(FLD.map(x => x[0])).forEach(k => { q(`[name=${k}]`).value = mine[k] == null ? '' : mine[k]; });
+        q('[data-cn]').textContent = mine.color; b.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === mine.color));
+        q('[data-ph]').innerHTML = mine.photo ? `<img src="${mine.photo}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><button class="chip" data-np style="margin-top:8px">사진 빼기</button>` : '';
+        const np = q('[data-np]'); if (np) np.onclick = () => { mine.photo = ''; fill(); };
+        const st = q('[data-st]'); st.textContent = mine.msg || ''; st.className = 'stat' + (mine.bad ? ' bad' : '');
+        q('[data-raw]').innerHTML = mine.lab ? `${mine.busy ? '' : '<button class="chip" data-turn>사진 돌려서 다시 읽기</button>'}${mine.raw ? `<details><summary>라벨에서 읽은 글자 보기</summary><pre>${esc(mine.raw)}</pre></details>` : ''}` : '';
+        const tn = q('[data-turn]'); if (tn) tn.onclick = () => { mine.turn = (mine.turn || 0) + 1; readLabel(); };
+        findBox();
+        b.querySelectorAll('[data-lab],[data-gar],[data-save]').forEach(x => { x.disabled = !!mine.busy; });
+      };
+      // 품번으로 제품 찾기: 새 창에서 제품을 확인하고 이름을 붙여넣으면 종류까지 채움
+      const findBox = () => {
+        const box = q('[data-find]'), l = K.searchLinks(mine), key = l.map(x => x.url).join(); if (!box || box.dataset.key === key) return; box.dataset.key = key;
+        box.innerHTML = l.length ? `<div class="find"><b>제품 찾기 <span class="mut">번호 ${esc(mine.code)}</span></b><div class="chips">${l.map(x => `<a class="${x.id === 'uniqlo' ? 'btn' : 'chip'}" href="${esc(x.url)}" target="_blank" rel="noopener" data-lk="${x.id}">${x.label}</a>`).join('')}</div><p class="mut">열린 화면에서 같은 옷인지 확인하고, 제품 이름을 복사해 아래 ‘이름’에 붙여넣으세요. 종류는 이름을 보고 골라 드려요.</p></div>` : '';
+        const u = box.querySelector('[data-lk=uniqlo]'); if (u) u.onclick = () => { if (!mine.brand) { mine.brand = '유니클로'; mine.auto = Object.assign(mine.auto || {}, { brand: true }); q('[name=brand]').value = mine.brand; } };
+      };
+      const say = (m, bad) => { mine.msg = m; mine.bad = bad; const st = live() && q('[data-st]'); if (st) { st.textContent = m; st.className = 'stat' + (bad ? ' bad' : ''); } };
+      async function readLabel() {
+        mine.busy = true; say('사진을 준비하는 중'); fill();
+        try {
+          const r = await window.WearOCR.read(mine.lab, mine.turn, m => say(m), t => { const x = K.parseAll(t); return /\(/.test(x.size) && x.material && x.color; }), v = K.parseAll(r), got = []; mine.raw = r.map(x => x.replace(/\n\s*\n/g, '\n').trim()).filter(Boolean).join('\n\n[다시 읽은 결과]\n');
+          // 직접 입력한 값은 지키고, 이전에 라벨에서 읽은 값만 새 값으로 바꿈
+          mine.auto = mine.auto || {};
+          const set = (k, x, ko) => { if (!x) return; if (!mine[k] || mine.auto[k]) { mine[k] = x; mine.auto[k] = true; got.push(ko); } };
+          set('size', v.size, '사이즈'); set('material', v.material, '소재'); set('brand', v.brand, '브랜드'); set('code', v.code, '품번'); set('care', v.care, '세탁');
+          if (v.color && !mine.colorSet) { mine.color = v.color; mine.hex = K.COLORS[v.color]; got.push('색상'); }
+          if (v.kind && !mine.kindSet && mine.isNew) { mine.kind = v.kind; got.push('종류'); }
+          mine.busy = false; const no = [!mine.size && '사이즈', !v.color && !mine.colorSet && '색상'].filter(Boolean);
+          say(got.length ? `라벨에서 채웠어요: ${got.join(', ')}. 잘못 읽을 수 있으니 꼭 확인해 주세요.${no.length ? ` 찾지 못한 항목: ${no.join(', ')}` : ''}` : '글자를 알아보지 못했어요. 라벨을 펴서 밝은 곳에서 가까이 다시 찍거나, 아래에 직접 입력해 주세요.', !got.length);
+        } catch (e) { mine.busy = false; say(e.message === 'bad_image' ? '이 사진은 열 수 없어요. 다른 사진을 골라 주세요.' : '글자 인식 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 직접 입력해 주세요.', true); }
+        fill();
+      }
+      q('[data-lab]').onclick = () => q('[data-lf]').click(); q('[data-gar]').onclick = () => q('[data-gf]').click();
+      q('[data-lf]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) { mine.lab = f; mine.turn = 0; readLabel(); } };
+      q('[data-gf]').onchange = async e => {
+        const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+        try { const c = await window.WearOCR.toCanvas(f, 320, 0), w = Math.round(c.width * .4), h = Math.round(c.height * .4), px = c.getContext('2d').getImageData(Math.round(c.width * .3), Math.round(c.height * .3), w, h).data;
+          mine.hex = K.dominant(px) || mine.hex; mine.color = K.colorName(mine.hex); mine.colorSet = true; mine.photo = c.toDataURL('image/jpeg', .7); say(`사진 가운데 색: ${mine.color}. 다르면 아래에서 골라 주세요.`); }
+        catch (er) { say('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', true); } fill();
+      };
+      b.querySelectorAll('[name]').forEach(x => { x.oninput = () => { mine[x.name] = x.value; if (mine.auto) mine.auto[x.name] = false; if (x.name === 'kind') mine.kindSet = true;
+        if (x.name === 'code' || x.name === 'brand') findBox();
+        if (x.name === 'name' && !mine.kindSet && mine.isNew) { const g = K.guessKind(x.value); if (g && g !== mine.kind) { mine.kind = g; q('[name=kind]').value = g; say(`이름을 보고 종류를 골랐어요: ${g}. 다르면 바꿔 주세요.`); } } }; });
+      b.querySelectorAll('[data-c]').forEach(x => { x.onclick = () => { mine.color = x.dataset.c; mine.hex = K.COLORS[mine.color]; mine.colorSet = true; fill(); }; });
+      q('[data-back]').onclick = closetDlg;
+      q('[data-save]').onclick = () => { const it = K.clean(Object.assign({}, mine, { at: Date.now() })); if (saveCloset(closet.filter(i => i.id !== it.id).concat(it))) { U.look = 0; U.own = true; closetDlg(); render(); toast('옷장에 저장했어요'); } };
+      const dl = q('[data-del]'); if (dl) dl.onclick = () => { if (confirm('이 옷을 옷장에서 지울까요?') && saveCloset(closet.filter(i => i.id !== mine.id))) { U.look = 0; closetDlg(); render(); toast('지웠어요'); } };
+      fill();
+    });
+  }
+  dlg.addEventListener('cancel', e => { if (D && !locked) { e.preventDefault(); closetDlg(); } });
+  dlg.addEventListener('close', () => { if (!locked) D = null; });
+
+  // ---------- PIN 잠금 (이 기기에서만, 서버 없음) ----------
+  const Lock = (() => {
+    const PK = 'wearcast-test.pin', IT = 150000, el = $('#lock'), enc = u => btoa(String.fromCharCode(...u)), dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    const get = () => { try { return JSON.parse(localStorage.getItem(PK) || 'null'); } catch (e) { return null; } };
+    const put = o => { try { localStorage.setItem(PK, JSON.stringify(o)); return true; } catch (e) { return false; } };
+    const usable = !!(window.crypto && crypto.subtle), on = () => { const o = get(); return !!(o && o.on && o.hash); };
+    let mode = '', buf = '', first = '', busy = false, title = '', cancel = false, next = null, away = 0, started = false;
+    async function hash(pin, salt) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']); return enc(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: IT }, k, 256))); }
+    const max = () => mode === 'check' ? (get() || {}).len || 6 : 6;
+    function draw(sub, bad) {
+      el.innerHTML = `<div class="lk"><h1>WearCast</h1><h2>${title}</h2><p class="sub ${bad ? 'bad' : ''}" aria-live="polite">${sub}</p><div class="dots" aria-label="${buf.length}자리 입력됨">${Array.from({ length: max() }, (_, i) => `<i class="${i < buf.length ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="fn" data-k="ok">확인</button><button data-k="0">0</button><button class="fn" data-k="del">지우기</button></div>
+        ${cancel ? `<button class="lnk" data-k="cancel">${get() ? '취소' : 'PIN 없이 쓰기'}</button>` : ''}${mode === 'check' && !cancel ? '<button class="lnk" data-k="forgot">PIN을 잊었어요</button>' : ''}<small>${VER}</small></div>`;
+    }
+    function screen(m, t, sub, c) { mode = m; title = t; cancel = !!c; buf = ''; locked = true; document.body.classList.add('locked'); if (dlg.open) dlg.close(); $('#main').innerHTML = ''; el.hidden = false; draw(sub); }
+    function enter() { mode = ''; buf = ''; locked = false; document.body.classList.remove('locked'); el.hidden = true; el.innerHTML = ''; if (!started) { started = true; here(); } else if (!U.busy && Date.now() - U.at > 18e5) refresh(); else render(); if (D) itemDlg(D); }
+    const askNew = c => screen('new', '새 PIN 설정', '4~6자리 숫자를 누르고 ‘확인’을 누르세요.', c);
+    function lock() { if (on()) { next = enter; screen('check', 'PIN 입력', 'PIN을 입력하세요.'); } }
+    async function submit() {
+      if (mode === 'new') { if (buf.length < 4) return draw('4~6자리 숫자를 입력하세요.', true); first = buf; return screen('again', '한 번 더 입력', '같은 PIN을 다시 누르고 ‘확인’을 누르세요.', cancel); }
+      if (mode === 'again') {
+        if (buf !== first) { const c = cancel; screen('new', '새 PIN 설정', ''); cancel = c; return draw('PIN이 서로 달라요. 처음부터 다시 입력하세요.', true); }
+        const salt = crypto.getRandomValues(new Uint8Array(16)), saved = put({ on: true, salt: enc(salt), hash: await hash(buf, salt), len: buf.length, fails: 0, until: 0 }); first = '';
+        enter(); return toast(saved ? 'PIN을 설정했어요' : '저장 공간 문제로 PIN을 저장하지 못했어요');
+      }
+      const o = get(), left = Math.ceil((o.until - Date.now()) / 1000);
+      if (left > 0) { buf = ''; return draw(`${left}초 후 다시 시도하세요.`, true); }
+      if (buf.length < 4) return;
+      if (await hash(buf, dec(o.salt)) === o.hash) { o.fails = 0; o.until = 0; put(o); buf = ''; return next(); }
+      o.fails++; buf = ''; if (o.fails >= 5) { o.fails = 0; o.until = Date.now() + 30000; put(o); return draw('5번 틀렸어요. 30초 후 다시 시도하세요.', true); }
+      put(o); draw(`PIN이 틀렸어요 (${o.fails}/5).`, true);
+    }
+    async function press(k) {
+      if (busy || !mode) return;
+      if (k === 'cancel') { if (!get()) put({ on: false }); return enter(); }
+      if (k === 'forgot') { if (confirm('PIN은 찾을 수 없어요. 초기화하면 WearCast의 PIN, 설정, 내 옷장이 모두 지워져요. 다른 앱의 기록은 그대로예요. 초기화할까요?')) { localStorage.removeItem(PK); localStorage.removeItem(KEY); localStorage.removeItem(CK); localStorage.removeItem(CK + '.damaged'); location.reload(); } return; }
+      if (k === 'del') { buf = buf.slice(0, -1); return draw(el.querySelector('.sub').textContent); }
+      if (k !== 'ok') { if (buf.length >= max()) return; buf += k; draw(mode === 'check' ? 'PIN을 입력하세요.' : el.querySelector('.sub').textContent); if (!(mode === 'check' && buf.length === max())) return; }
+      busy = true; try { await submit(); } finally { busy = false; }
+    }
+    el.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
+    document.addEventListener('keydown', e => { if (!mode || e.ctrlKey || e.metaKey || e.altKey) return; const k = /^[0-9]$/.test(e.key) ? e.key : { Backspace: 'del', Enter: e.target.closest && e.target.closest('[data-k]') && !/^\d$/.test(e.target.dataset.k) ? null : 'ok' }[e.key]; if (k) { e.preventDefault(); press(k); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (!mode && away && Date.now() - away > 60000) lock(); });
+    return {
+      on, lock, setup: () => askNew(true),
+      change: () => { next = () => askNew(true); screen('check', '현재 PIN 입력', 'PIN을 바꾸려면 현재 PIN을 입력하세요.', true); },
+      off: () => { next = () => { put({ on: false }); enter(); toast('잠금을 껐어요'); }; screen('check', '현재 PIN 입력', '잠금을 끄려면 현재 PIN을 입력하세요.', true); },
+      start: () => { if (!usable) enter(); else if (on()) lock(); else if (!get()) askNew(true); else enter(); }
+    };
+  })();
+  const refresh = () => { if (U.mode === 'here' || !U.place) here(); else load(U.place, U.mode === 'trip' ? 16 : 8); };
+  document.addEventListener('visibilitychange', () => { // 30분 이상 지나 돌아오면 위치와 날씨를 다시 확인
+    if (document.hidden || locked || U.busy || dlg.open || Date.now() - U.at < 18e5) return;
+    refresh();
+  });
+  Lock.start();
+  if (false) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(console.error));
+})();
