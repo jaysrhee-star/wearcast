@@ -1,10 +1,15 @@
-<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>probe</title><pre id="o">실행 중</pre><script>
+<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>probe</title><pre id="o" style="white-space:pre-wrap">실행 중</pre><script>
 const o=document.getElementById('o'),out=[];const log=s=>{out.push(s);o.textContent=out.join('\n')};
-const img=(u,c)=>new Promise(r=>{const i=new Image();if(c)i.crossOrigin='anonymous';i.onload=()=>r(i.naturalWidth+'x'+i.naturalHeight);i.onerror=()=>r('X');i.src=u;setTimeout(()=>r('T'),9000)});
-const B='https://image.uniqlo.com/UQ/ST3/';
-(async()=>{
-for(const p of ['465185','450195','471601','486066','999999','451199','441906'])for(const [n,f] of [['kr',c=>`${B}kr/imagesgoods/${p}/item/krgoods_${c}_${p}_3x4.jpg`],['as',c=>`${B}AsianCommon/imagesgoods/${p}/item/goods_${c}_${p}_3x4.jpg`],['as1',c=>`${B}AsianCommon/imagesgoods/${p}/item/goods_${c}_${p}.jpg`],['ww',c=>`${B}WesternCommon/imagesgoods/${p}/item/goods_${c}_${p}.jpg`]]){
-const cs=Array.from({length:80},(_,i)=>String(i).padStart(2,'0'));const r=await Promise.all(cs.map(async c=>[c,await img(f(c))]));log(p+' '+n+' '+r.filter(x=>x[1]!=='X').map(x=>x.join(':')).join(' '));}
-log('CORS img '+await img(B+'kr/imagesgoods/465185/item/krgoods_69_465185_3x4.jpg',1));
-for(const u of ['https://www.uniqlo.com/kr/ko/products/E465185-000/00','https://www.uniqlo.com/kr/api/commerce/v5/ko/products?q=465185&limit=5&httpFailure=true','https://www.uniqlo.com/kr/api/commerce/v5/ko/products/E465185-000/price-groups/00/details?includeModelSize=false&httpFailure=true']){try{const r=await fetch(u);log('fetch '+r.status+' '+(await r.text()).slice(0,200))}catch(e){log('fetch X '+e.message+' '+u)}}
+const img=(u,c)=>new Promise(r=>{const i=new Image();if(c)i.crossOrigin='anonymous';i.onload=()=>r(i.naturalWidth+'x'+i.naturalHeight);i.onerror=()=>r('X');i.src=u;setTimeout(()=>r('T'),7000)});
+const UA='https://underarmour.scene7.com/is/image/Underarmour/',PU='https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/';
+const L=[['UA FC',UA+'V5-1361493-001_FC?wid=300'],['UA HF',UA+'V5-1361493-001_HF?wid=300'],['UA FSF',UA+'V5-1361493-001_FSF?wid=300'],['UA PS HF',UA+'PS1361493-001_HF?wid=300'],['UA 없는 색',UA+'V5-1361493-999_FC?wid=300'],['UA 없는 품번',UA+'V5-9999999-001_FC?wid=300'],['UA 1326799',UA+'V5-1326799-001_FC?wid=300'],['UA 1326413',UA+'V5-1326413-001_FC?wid=300'],['UA 1357093',UA+'V5-1357093-001_FC?wid=300'],['UA 신발',UA+'3024979-102_DEFAULT?wid=300'],['UA 신발V5',UA+'V5-3024979-102_DEFAULT?wid=300'],
+['PUMA',PU+'586666/01/mod01/fnd/KOR/fmt/png/'],['PUMA EEA',PU+'586666/01/mod01/fnd/EEA/fmt/png/'],['PUMA 없는',PU+'999999/01/mod01/fnd/KOR/fmt/png/'],['PUMA fnd',PU+'586666/01/fnd/KOR/fmt/png/'],
+['ASICS','https://images.asics.com/is/image/asics/1011B547_001_SR_RT_GLB?wid=300'],['ASICS 없는','https://images.asics.com/is/image/asics/9999X999_001_SR_RT_GLB?wid=300'],
+['COL','https://columbia.scene7.com/is/image/ColumbiaSportswear2/1556532_010_f?wid=300'],['COL 없는','https://columbia.scene7.com/is/image/ColumbiaSportswear2/9999999_010_f?wid=300'],
+['NB','https://nb.scene7.com/is/image/NB/mr530sg_nb_02_i?wid=300'],['NB 없는','https://nb.scene7.com/is/image/NB/zz999zz_nb_02_i?wid=300'],
+['LEVI','https://lsco.scene7.com/is/image/lsco/005010114-front-pdp?wid=300'],['LEVI 없는','https://lsco.scene7.com/is/image/lsco/999999999-front-pdp?wid=300'],
+['GU','https://image.uniqlo.com/GU/ST3/AsianCommon/imagesgoods/350000/item/goods_09_350000.jpg'],['CORS UQ','https://image.uniqlo.com/UQ/ST3/kr/imagesgoods/465185/item/krgoods_69_465185_3x4.jpg',1],['CORS UA',UA+'V5-1361493-001_FC?wid=300',1],['UQ 없는','https://image.uniqlo.com/UQ/ST3/kr/imagesgoods/999999/item/krgoods_69_999999_3x4.jpg'],['UQ 옛 441906 09','https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/441906/item/goods_09_441906.jpg'],['UQ width','https://image.uniqlo.com/UQ/ST3/kr/imagesgoods/465185/item/krgoods_69_465185_3x4.jpg?width=300']];
+(async()=>{const r=await Promise.all(L.map(async l=>l[0]+' = '+await img(l[1],l[2])));r.forEach(log);
+const cs=Array.from({length:1000},(_,i)=>String(i).padStart(3,'0'));let ok=[],t=Date.now();for(let i=0;i<1000;i+=50){ok=ok.concat((await Promise.all(cs.slice(i,i+50).map(async c=>[c,await img(UA+'V5-1326799-'+c+'_FC?wid=60')]))).filter(x=>x[1]!=='X').map(x=>x.join(':')))}log('UA 색 전체 '+(Date.now()-t)+'ms '+ok.join(' '));
+for(const u of ['https://www.uniqlo.com/kr/api/commerce/v5/ko/products?q=465185&limit=5&httpFailure=true','https://www.underarmour.co.kr/ko-kr/search/?q=1361493']){try{const r=await fetch(u);log('fetch '+r.status+' '+(await r.text()).slice(0,150))}catch(e){log('fetch X '+u)}}
 log('끝')})()</script>
