@@ -49,6 +49,8 @@
     // 자주 나오는 오독: 80% → 809%, (L) → (ㄴ)
     t = t.replace(/\b(100|[1-9]\d|\d)9\s?%?(?=\s|$|,)/gm, (m, a) => (/%/.test(m) && Number(m.replace(/\D/g, '')) > 100) ? a + '%' : m).replace(/\(\s?ㄴ+\s?\)/g, '(L)');
     t = t.replace(/™(?=\s*\d)/g, '면 ');
+    // 언더아머·미국식 표기: SM, MD, LG 와 L/G/G(여러 나라 말 병기)
+    t = t.replace(/(^|[\s:])(SM|MD|LG)(?=\s*(?:$|[\/,(]|\n))/gm, (m, a, b) => a + b[0]).replace(/^\s*(XS|S|M|L|XL|XXL|[2-5]XL)\s?\/\s?[A-Z0-9]{1,4}(?:\s?\/\s?[A-Z0-9]{1,4})*\s*$/gm, '$1');
     const lines = t.split('\n').map(s => s.trim()).filter(Boolean), one = lines.join('\n'), o = { size: '', color: '', material: '', code: '', brand: '', kind: '', care: '', madeIn: '' };
     const after = re => { for (let i = 0; i < lines.length; i++) { const m = lines[i].match(re); if (m) { const v = lines[i].slice(m.index + m[0].length).replace(/^[\s:.\-\])]+/, '').trim(); return v || (lines[i + 1] || '').replace(/^[\s:.\-]+/, '').trim(); } } return ''; };
     // 치수
@@ -74,8 +76,8 @@
     o.material = secs.map(s => (s && secs.length > 1 ? s + ' ' : '') + mats.filter(m => m.sec === s).map(m => m.v).join(', ')).join(' / ').slice(0, 120);
     // 품번, 브랜드, 종류, 세탁, 제조국
     const cd = after(/(?:품번|제품번호|모델명|스타일|STYLE(?:\s?(?:NO|CODE|#))?|ART(?:ICLE)?\.?\s?(?:NO)?|MODEL)\.?/i).match(/[A-Z0-9][A-Z0-9\-_/]{3,19}/i); o.code = cd && /\d/.test(cd[0]) ? cd[0].toUpperCase() : '';
-    if (!o.code) o.code = productNo(t);
     o.brand = brandOf(one) || after(/(?:브랜드|상표명?|BRAND)/i).slice(0, 30);
+    { const own = styleNo(t, brandOf(one)), uq = /^(유니클로|지유\(GU\))?$/.test(brandOf(one)) ? productNo(t) : ''; if (uq || own) o.code = uq || own; }
     const kn = after(/(?:품명|제품명|품목|ITEM)/i), kd = KIND_WORD.find(k => k[1].test(kn)) || KIND_WORD.find(k => k[1].test(one)); o.kind = kd ? kd[0] : '';
     o.care = [[/드라이\s?클리닝|DRY\s?CLEAN/i, /드라이\s?클리닝\s?(금지|불가|하지)|DO NOT DRY\s?CLEAN/i, '드라이클리닝'], [/손\s?세탁|HAND\s?WASH/i, null, '손세탁'], [/단독\s?세탁/, null, '단독 세탁'], [/기계\s?세탁|MACHINE\s?WASH/i, /기계\s?세탁\s?(금지|불가)/, '기계 세탁']].filter(c => c[0].test(one) && !(c[1] && c[1].test(one))).map(c => c[2]).join(', ');
     const mi = one.match(/(?:제조국|원산지|MADE\s?IN)\s?[:(]?\s?([가-힣A-Za-z]+)/i); o.madeIn = mi ? mi[1].slice(0, 20) : '';
@@ -95,7 +97,43 @@
     const m = t.match(/(?:^|[^\d])\d{2,3}\s?-\s?(\d{6})(?!\d)/) || t.match(/(?:^|[^\d-])([1-5]\d{5})\s?\(\s?\d{2}/) || t.match(/^\s*([1-5]\d{5})\s*$/m);
     return m ? m[1] : '';
   }
-  const brandOf = raw => /UNIQLO|유니클로|에프알엘/i.test(raw) ? '유니클로' : '';
+  // 한국에서 흔한 메이커: 라벨 글자(또는 RN 번호)로 알아봄
+  const BRAND = [['유니클로', /UNIQLO|유니클로|에프알엘/i], ['지유(GU)', /\bGU\b|지유코리아/], ['언더아머', /UNDER\s?ARMOU?R|언더\s?아머|RN\s?#?\s?96510/i], ['아식스', /ASICS|아식스/i], ['컬럼비아', /COLUMBIA|컬럼비아|콜롬비아스포츠/i], ['뉴발란스', /NEW\s?BALANCE|뉴\s?발란스/i], ['리바이스', /LEVI'?S|LEVI STRAUSS|리바이스/i],
+    ['나이키', /\bNIKE\b|나이키|RN\s?#?\s?56323/i], ['조던', /\bJORDAN\b/i], ['아디다스', /ADIDAS|아디다스/i], ['푸마', /\bPUMA\b|푸마/i], ['휠라', /\bFILA\b|휠라/i], ['리복', /REEBOK|리복/i], ['데상트', /DESCENTE|데상트/i], ['르꼬끄', /LE\s?COQ|르꼬끄/i], ['엄브로', /UMBRO|엄브로/i], ['프로스펙스', /PROSPECS|프로스펙스/i], ['미즈노', /MIZUNO|미즈노/i], ['챔피온', /CHAMPION|챔피온/i], ['룰루레몬', /LULULEMON|룰루레몬/i], ['젝시믹스', /XEXYMIX|젝시믹스/i], ['안다르', /ANDAR|안다르/i],
+    ['노스페이스', /NORTH\s?FACE|노스\s?페이스|영원아웃도어/i], ['K2', /\bK2\b|케이투코리아/], ['블랙야크', /BLACK\s?YAK|블랙야크/i], ['코오롱스포츠', /KOLON|코오롱/i], ['네파', /\bNEPA\b|네파/i], ['아이더', /EIDER|아이더/i], ['밀레', /MILLET|밀레/i], ['디스커버리', /DISCOVERY|디스커버리/i], ['내셔널지오그래픽', /NATIONAL\s?GEOGRAPHIC|내셔널지오/i], ['파타고니아', /PATAGONIA|파타고니아/i], ['아크테릭스', /ARC'?TERYX|아크테릭스/i], ['스노우피크', /SNOW\s?PEAK|스노우피크/i], ['마무트', /MAMMUT|마무트/i], ['몽벨', /MONT-?\s?BELL|몽벨/i],
+    ['스파오', /\bSPAO\b|스파오/i], ['탑텐', /TOPTEN|TOP\s?10|탑텐/i], ['에잇세컨즈', /8\s?SECONDS|에잇세컨즈/i], ['미쏘', /\bMIXXO\b|미쏘/i], ['무신사 스탠다드', /MUSINSA|무신사/i], ['자라', /\bZARA\b|자라리테일/i], ['H&M', /H\s?&\s?M|에이치앤엠/i], ['갭', /\bGAP\b/], ['무인양품', /\bMUJI\b|무인양품/i], ['COS', /\bCOS\b/], ['망고', /\bMANGO\b/i], ['지오다노', /GIORDANO|지오다노/i], ['베이직하우스', /BASIC\s?HOUSE|베이직하우스/i], ['폴햄', /POLHAM|폴햄/i],
+    ['폴로 랄프로렌', /RALPH\s?LAUREN|폴로\s?랄프/i], ['타미힐피거', /HILFIGER|타미\s?힐피거/i], ['라코스테', /LACOSTE|라코스테/i], ['캘빈클라인', /CALVIN\s?KLEIN|캘빈\s?클라인/i], ['빈폴', /BEANPOLE|빈폴/i], ['헤지스', /HAZZYS|헤지스/i], ['게스', /\bGUESS\b/i], ['MLB', /\bMLB\b/], ['커버낫', /COVERNAT|커버낫/i], ['디젤', /\bDIESEL\b/i], ['칼하트', /CARHARTT|칼하트/i], ['스톤아일랜드', /STONE\s?ISLAND/i], ['몽클레르', /MONCLER/i], ['버버리', /BURBERRY|버버리/i], ['메종키츠네', /KITSUNE/i], ['아미', /AMI\s?PARIS/i], ['띠어리', /\bTHEORY\b/i],
+    ['갤럭시', /\bGALAXY\b|갤럭시/i], ['로가디스', /ROGATIS|로가디스/i], ['지오지아', /ZIOZIA|지오지아/i], ['앤드지', /ANDZ|앤드지/i], ['TNGT', /\bTNGT\b/], ['타임', /\bTIME\s?HOMME|타임옴므/i], ['시리즈', /\bSERIES;?\b/], ['올젠', /OLZEN|올젠/i], ['닥스', /\bDAKS\b|닥스/i], ['마에스트로', /MAESTRO|마에스트로/i], ['타이틀리스트', /TITLEIST|타이틀리스트/i], ['PXG', /\bPXG\b/], ['지포어', /G\/?FORE|지포어/i], ['말본', /MALBON|말본/i], ['닥터마틴', /DR\.?\s?MARTENS|닥터\s?마틴/i], ['크록스', /CROCS|크록스/i], ['컨버스', /CONVERSE|컨버스/i], ['반스', /\bVANS\b/i], ['팀버랜드', /TIMBERLAND|팀버랜드/i], ['스케쳐스', /SKECHERS|스케쳐스/i], ['호카', /\bHOKA\b|호카/i], ['살로몬', /SALOMON|살로몬/i]];
+  const brandOf = raw => { const b = BRAND.find(x => x[1].test(String(raw || ''))); return b ? b[0] : ''; };
+  // ---------- 대표이미지 자동 찾기: 번호로 공식 이미지 주소가 정해지는 메이커 ----------
+  const C3 = '001 100 002 003 004 005 009 010 011 012 013 014 016 019 020 025 034 035 036 040 041 044 048 053 057 069 090 101 102 103 104 105 107 110 111 112 200 201 202 211 221 236 237 243 250 257 271 278 279 289 290 291 294 299 300 302 304 310 311 314 315 323 324 330 338 340 347 348 349 357 361 366 368 369 370 381 382 390 391 392 400 401 402 404 406 408 410 411 412 413 414 425 426 430 431 432 433 434 435 437 438 449 452 453 456 464 465 466 467 468 469 470 474 476 477 478 481 484 486 494 499 500 501 509 511 521 535 538 540 554 570 572 587 597 598 600 601 602 603 604 605 607 610 611 613 616 619 625 626 628 633 640 647 652 653 659 664 676 683 689 690 691 695 696 697 698 700 709 711 712 730 731 739 743 750 767 773 781 787 800 808 810 814 824 842 847 848 850 860 870 889 919 993'.split(' ');
+  const C2 = Array.from({ length: 80 }, (_, i) => String(i).padStart(2, '0'));
+  const FIND = [
+    { brand: '유니클로', re: /^(?:\d{2,3}-)?([1-5]\d{5})(?:\D.*)?$/, urls: m => C2.map(c => ({ c, u: [`https://image.uniqlo.com/UQ/ST3/kr/imagesgoods/${m[1]}/item/krgoods_${c}_${m[1]}_3x4.jpg?width=300`, `https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/${m[1]}/item/goods_${c}_${m[1]}.jpg?width=300`] })) },
+    { brand: '지유(GU)', re: /^(?:\d{2,3}-)?([1-5]\d{5})(?:\D.*)?$/, urls: m => C2.map(c => ({ c, u: [`https://image.uniqlo.com/GU/ST3/AsianCommon/imagesgoods/${m[1]}/item/goods_${c}_${m[1]}.jpg?width=300`] })) },
+    { brand: '언더아머', re: /^([1-9]\d{6})(?:[-\s.]?(\d{3}))?$/, urls: m => (m[2] ? [m[2]] : C3).map(c => { const p = `${m[1]}-${c}`, b = 'https://underarmour.scene7.com/is/image/Underarmour/'; return { c, u: (/^[36]/.test(m[1]) ? [p + '_DEFAULT', `V5-${p}_FC`] : [`V5-${p}_FC`, `PS${p}_HF`, p + '_DEFAULT']).map(x => b + x + '?wid=400') }; }) },
+    { brand: '컬럼비아', re: /^([12]\d{6})(?:[-_\s.]?(\d{3}))?$/, urls: m => (m[2] ? [m[2]] : C3).map(c => ({ c, u: [`https://columbia.scene7.com/is/image/ColumbiaSportswear2/${m[1]}_${c}_f?wid=400`] })) },
+    { brand: '아식스', re: /^(\d{4}[A-Z]\d{3})(?:[-_\s.]?(\d{3}))?$/i, urls: m => (m[2] ? [m[2]] : C3).map(c => ({ c, u: ['SR_RT', 'SM_FT'].map(x => `https://images.asics.com/is/image/asics/${m[1].toUpperCase()}_${c}_${x}_GLB?wid=400`) })) },
+    { brand: '리바이스', re: /^0{0,2}(\d{3,5})-(\d{4})$/, urls: m => [{ c: m[2], u: [`https://lsco.scene7.com/is/image/lsco/${m[1].padStart(5, '0')}${m[2]}-front-pdp?wid=400`] }] },
+    { brand: '뉴발란스', re: /^([A-Z]{1,4}\d{3,5}[A-Z0-9]{1,4})$/i, urls: m => [{ c: '', u: [`https://nb.scene7.com/is/image/NB/${m[1].toLowerCase()}_nb_02_i?wid=400`, `https://nb.scene7.com/is/image/NB/${m[1].toLowerCase()}_nb_70_i?wid=400`] }] }];
+  const AUTO = FIND.map(f => f.brand);
+  /** 이 번호로 확인해 볼 메이커들. 메이커를 알면 그곳만, 모르면 번호 모양이 맞는 곳 모두 */
+  function imagePlans(x) {
+    const code = String(x.code || '').trim().replace(/[–—]/g, '-'), b = brandOf(x.brand) || String(x.brand || '').trim();
+    return FIND.filter(f => (!b || f.brand === b) && f.re.test(code)).map(f => ({ brand: f.brand, tries: f.urls(code.match(f.re)) }));
+  }
+  const okImg = u => /^https:\/\/(image\.uniqlo\.com|underarmour\.scene7\.com|columbia\.scene7\.com|images\.asics\.com|lsco\.scene7\.com|nb\.scene7\.com)\/[\w\-./?=&]+$/.test(u) ? u : '';
+  /** 유니클로 색 번호 → 대략적인 색 이름 */
+  function uqColor(c) { const n = Number(c), T = [[0, '화이트'], [1, '아이보리'], [4, '라이트그레이'], [7, '그레이'], [8, '차콜'], [9, '블랙'], [13, '핑크'], [17, '레드'], [19, '버건디'], [29, '오렌지'], [30, '아이보리'], [33, '베이지'], [34, '카멜'], [39, '브라운'], [49, '옐로우'], [53, '세이지'], [55, '그린'], [57, '올리브'], [59, '그린'], [62, '하늘색'], [68, '인디고'], [70, '네이비'], [79, '퍼플']]; return T.find(t => n <= t[0])[1]; }
+  /** 라벨 글자에서 메이커별 제품번호 */
+  function styleNo(raw, brand) {
+    const t = String(raw || '').replace(/[–—−~]/g, '-').replace(/\b(RN|CA|TEL|전화)\s?[#:.]?\s?[\d-]+/gi, ' ');
+    const P = { 언더아머: /\b([136]\d{6})(?:\s?-\s?(\d{3}))?\b/, 컬럼비아: /\b([12]\d{6})(?:\s?-\s?(\d{3}))?\b/, 아식스: /\b(\d{4}[A-Z]\d{3})(?:\s?[-.]\s?(\d{3}))?\b/i, 리바이스: /\b(\d{3,5})\s?-\s?(\d{4})\b/, 뉴발란스: /\b([A-Z]{1,4}\d{4,5}[A-Z]{1,4}\d?)\b/ };
+    const go = re => { const m = t.match(re); return m ? m[1] + (m[2] ? '-' + m[2] : '') : ''; };
+    if (P[brand]) return go(P[brand]);
+    if (brand) return go(/\b([A-Z]{2}\d{4})(?:\s?-\s?(\d{3}))?\b/) || go(/\b(\d{6})\s?-\s?(\d{2,3})\b/) || go(/\b(?!\d+\b)([A-Z]{1,5}\d[A-Z0-9]{4,12})\b/);
+    return go(/\b([136]\d{6})\s?-\s?(\d{3})\b/) || go(P.아식스) || go(/\b(1[23]\d{5})\b(?!-)/);
+  }
   /** 찾기 링크. 유니클로 상품번호(6자리)면 공식몰, 그 밖은 일반 검색 */
   function searchLinks(x) {
     const code = String(x.code || '').trim(), brand = String(x.brand || '').trim(), n = (code.match(/^(?:\d{2,3}-)?(\d{6})(?:\D|$)/) || [])[1], out = [], e = encodeURIComponent;
@@ -113,7 +151,7 @@
   function clean(x) {
     if (!x || typeof x !== 'object') return null; const k = kindOf(x.kind); if (!k) return null;
     return { id: str(x.id, 40).replace(/[^\w-]/g, '') || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: k.name, name: str(x.name, 40), size: str(x.size, 30), color: COLORS[x.color] ? x.color : '블랙', hex: /^#[0-9a-f]{6}$/i.test(x.hex) ? x.hex.toLowerCase() : COLORS[x.color] || COLORS.블랙,
-      thick: [-1, 0, 1].includes(Number(x.thick)) ? Number(x.thick) : 0, brand: str(x.brand, 30), material: str(x.material, 160), code: str(x.code, 30), care: str(x.care, 60), note: str(x.note, 200), photo: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo) && x.photo.length < 120000 ? x.photo : '', at: Number(x.at) || Date.now() };
+      thick: [-1, 0, 1].includes(Number(x.thick)) ? Number(x.thick) : 0, brand: str(x.brand, 30), material: str(x.material, 160), code: str(x.code, 30), care: str(x.care, 60), note: str(x.note, 200), img: okImg(x.img), photo: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo) && x.photo.length < 120000 ? x.photo : '', at: Number(x.at) || Date.now() };
   }
   function merge(a, b) { const m = new Map(a.map(x => [x.id, x])); b.map(clean).filter(Boolean).forEach(x => { const c = m.get(x.id); if (!c || x.at >= c.at) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -158,6 +196,6 @@
     if (t) { g.cTop = t.hex; if (t.own) g.shortTop = /반팔|민소매/.test(t.own.kind); } if (b) { g.cBottom = b.hex; if (b.own) g.shortBottom = b.own.kind === '반바지'; } if (s) { g.cShoes = s.hex; if (s.own) g.boots = /부츠/.test(s.own.kind); } if (e) g.cPoint = e.hex;
     return g;
   }
-  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, productNo, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
+  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, productNo, styleNo, brandOf, imagePlans, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
   root.WearCloset = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
