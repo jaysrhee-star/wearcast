@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 2', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -288,8 +288,9 @@
         q('[data-ph]').innerHTML = mine.photo ? `<img src="${mine.photo}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><button class="chip" data-np style="margin-top:8px">사진 빼기</button>` : '';
         const np = q('[data-np]'); if (np) np.onclick = () => { mine.photo = ''; fill(); };
         const st = q('[data-st]'); st.textContent = mine.msg || ''; st.className = 'stat' + (mine.bad ? ' bad' : '');
-        q('[data-raw]').innerHTML = mine.lab ? `${mine.busy ? '' : '<button class="chip" data-turn>사진 돌려서 다시 읽기</button>'}${mine.raw ? `<details><summary>라벨에서 읽은 글자 보기</summary><pre>${esc(mine.raw)}</pre></details>` : ''}` : '';
-        const tn = q('[data-turn]'); if (tn) tn.onclick = () => { mine.turn = (mine.turn || 0) + 1; readLabel(); };
+        const box = q('[data-raw]');
+        box.innerHTML = (mine.lab && !mine.busy && mine.pv ? `<div class="crop"><p><b>라벨 글자 부분을 손가락으로 네모나게 그려 주세요.</b></p><canvas data-cv role="img" aria-label="찍은 라벨 사진"></canvas><div class="chips"><button class="btn" data-read>${mine.crop ? '선택한 부분 읽기' : '전체 읽기'}</button><button class="chip" data-turn>사진 돌리기</button></div></div>` : '') + (mine.raw && !mine.busy ? `<details><summary>라벨에서 읽은 글자 보기</summary><pre>${esc(mine.raw)}</pre></details>` : '');
+        if (q('[data-cv]')) cropUi(q('[data-cv]'), q('[data-read]')), q('[data-read]').onclick = readLabel, q('[data-turn]').onclick = () => { mine.turn = ((mine.turn || 0) + 1) % 4; mine.crop = null; preview(); };
         findBox();
         b.querySelectorAll('[data-lab],[data-gar],[data-save]').forEach(x => { x.disabled = !!mine.busy; });
       };
@@ -300,10 +301,28 @@
         const u = box.querySelector('[data-lk=uniqlo]'); if (u) u.onclick = () => { if (!mine.brand) { mine.brand = '유니클로'; mine.auto = Object.assign(mine.auto || {}, { brand: true }); q('[name=brand]').value = mine.brand; } };
       };
       const say = (m, bad) => { mine.msg = m; mine.bad = bad; const st = live() && q('[data-st]'); if (st) { st.textContent = m; st.className = 'stat' + (bad ? ' bad' : ''); } };
+      async function preview() {
+        mine.busy = true; say('사진을 여는 중'); fill();
+        try { mine.pv = await window.WearOCR.toCanvas(mine.lab, 900, mine.turn); mine.busy = false; say(''); }
+        catch (e) { mine.busy = false; mine.lab = mine.pv = null; say(`이 사진은 열 수 없어요. 다른 사진을 골라 주세요. (${mine.err || '형식 문제'})`, true); }
+        fill();
+      }
+      function cropUi(cv, btn) {
+        const pv = mine.pv, x = cv.getContext('2d'); cv.width = pv.width; cv.height = pv.height; let s = null;
+        const draw = () => { x.drawImage(pv, 0, 0); const k = mine.crop; if (!k) return; const X = k.x * cv.width, Y = k.y * cv.height, W = k.w * cv.width, H = k.h * cv.height; x.fillStyle = 'rgba(8,18,24,.55)'; x.beginPath(); x.rect(0, 0, cv.width, cv.height); x.rect(X, Y, W, H); x.fill('evenodd'); x.strokeStyle = '#ffd23f'; x.lineWidth = 5; x.strokeRect(X, Y, W, H); };
+        const at = e => { const r = cv.getBoundingClientRect(), c = v => Math.max(0, Math.min(1, v)); return [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)]; };
+        cv.onpointerdown = e => { s = at(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); };
+        cv.onpointermove = e => { if (!s) return; const p = at(e); mine.crop = { x: Math.min(s[0], p[0]), y: Math.min(s[1], p[1]), w: Math.abs(p[0] - s[0]), h: Math.abs(p[1] - s[1]) }; draw(); };
+        cv.onpointerup = cv.onpointercancel = () => { s = null; if (mine.crop && (mine.crop.w < .05 || mine.crop.h < .03)) mine.crop = null; draw(); btn.textContent = mine.crop ? '선택한 부분 읽기' : '전체 읽기'; };
+        draw();
+      }
       async function readLabel() {
-        mine.busy = true; say('사진을 준비하는 중'); fill();
+        mine.busy = true; mine.raw = ''; say('사진을 준비하는 중'); fill();
         try {
-          const r = await window.WearOCR.read(mine.lab, mine.turn, m => say(m), t => { const x = K.parseAll(t); return /\(/.test(x.size) && x.material && x.color; }), v = K.parseAll(r), got = []; mine.raw = r.map(x => x.replace(/\n\s*\n/g, '\n').trim()).filter(Boolean).join('\n\n[다시 읽은 결과]\n');
+          const count = v => ['size', 'material', 'code', 'brand', 'care', 'color', 'madeIn'].filter(k => v[k]).length;
+          const r = await window.WearOCR.read(mine.lab, { turn: mine.turn, crop: mine.crop, progress: m => say(m), score: t => count(K.parseLabel(t)), enough: t => { const x = K.parseAll(t); return !!(x.size && x.material && (x.code || x.color)); } });
+          if (r.turned) { mine.turn = r.turn; mine.crop = null; mine.pv = await window.WearOCR.toCanvas(mine.lab, 900, mine.turn); }
+          const v = K.parseAll(r.texts), got = []; mine.raw = r.texts.map(x => x.replace(/\n\s*\n/g, '\n').trim()).filter(Boolean).join('\n\n[다시 읽은 결과]\n');
           // 직접 입력한 값은 지키고, 이전에 라벨에서 읽은 값만 새 값으로 바꿈
           mine.auto = mine.auto || {};
           const set = (k, x, ko) => { if (!x) return; if (!mine[k] || mine.auto[k]) { mine[k] = x; mine.auto[k] = true; got.push(ko); } };
@@ -311,12 +330,12 @@
           if (v.color && !mine.colorSet) { mine.color = v.color; mine.hex = K.COLORS[v.color]; got.push('색상'); }
           if (v.kind && !mine.kindSet && mine.isNew) { mine.kind = v.kind; got.push('종류'); }
           mine.busy = false; const no = [!mine.size && '사이즈', !v.color && !mine.colorSet && '색상'].filter(Boolean);
-          say(got.length ? `라벨에서 채웠어요: ${got.join(', ')}. 잘못 읽을 수 있으니 꼭 확인해 주세요.${no.length ? ` 찾지 못한 항목: ${no.join(', ')}` : ''}` : '글자를 알아보지 못했어요. 라벨을 펴서 밝은 곳에서 가까이 다시 찍거나, 아래에 직접 입력해 주세요.', !got.length);
-        } catch (e) { mine.busy = false; say(e.message === 'bad_image' ? '이 사진은 열 수 없어요. 다른 사진을 골라 주세요.' : '글자 인식 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 직접 입력해 주세요.', true); }
+          say(got.length ? `라벨에서 채웠어요: ${got.join(', ')}. 잘못 읽을 수 있으니 꼭 확인해 주세요.${no.length ? ` 찾지 못한 항목: ${no.join(', ')}` : ''}` : '글자를 알아보지 못했어요. 라벨 글자 부분만 네모로 그려 다시 읽거나, 라벨을 펴서 가까이 다시 찍어 주세요.', !got.length);
+        } catch (e) { mine.busy = false; say(e && e.message === 'ocr_load' ? '글자 인식 도구를 내려받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.' : `읽는 중 오류가 났어요. 다시 눌러 보고, 계속되면 이 화면을 캡처해 주세요. (오류: ${String(e && e.message || e).slice(0, 120)})`, true); }
         fill();
       }
       q('[data-lab]').onclick = () => q('[data-lf]').click(); q('[data-gar]').onclick = () => q('[data-gf]').click();
-      q('[data-lf]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) { mine.lab = f; mine.turn = 0; readLabel(); } };
+      q('[data-lf]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) { mine.lab = f; mine.turn = 0; mine.crop = null; mine.raw = ''; preview(); } };
       q('[data-gf]').onchange = async e => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
         try { const c = await window.WearOCR.toCanvas(f, 320, 0), w = Math.round(c.width * .4), h = Math.round(c.height * .4), px = c.getContext('2d').getImageData(Math.round(c.width * .3), Math.round(c.height * .3), w, h).data;
