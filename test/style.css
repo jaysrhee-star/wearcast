@@ -67,3 +67,6 @@ textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--
 .cats{display:flex;gap:8px;overflow-x:auto;margin:14px -18px 0;padding:2px 18px 6px;scrollbar-width:none}.cats::-webkit-scrollbar{display:none}.cats .chip{flex:none}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:46px;text-align:left}input[type=date]::-webkit-date-and-time-value{text-align:left}
 .tile .mk{display:block;font-size:12px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .mk:not(.mut){color:var(--acc);font-weight:650}
 .tools{display:flex;gap:8px}.tools .btn:first-child{flex:1}
+.idbox{padding-top:4px}.idbox .f input{background:var(--card)}
+.big{display:block;width:100%;height:240px;object-fit:contain;background:#fff;border-radius:14px;margin-top:12px}.idbox [data-ph] .sz{text-align:center;font-size:13px}
+.idbox .two{gap:0 10px}.idbox .f input{height:46px;box-sizing:border-box}

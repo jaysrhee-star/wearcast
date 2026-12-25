@@ -219,6 +219,6 @@
     if (t) { g.cTop = t.hex; if (t.own) g.shortTop = /반팔|민소매/.test(t.own.kind); } if (b) { g.cBottom = b.hex; if (b.own) g.shortBottom = b.own.kind === '반바지'; } if (s) { g.cShoes = s.hex; if (s.own) g.boots = /부츠/.test(s.own.kind); } if (e) g.cPoint = e.hex;
     return g;
   }
-  const api = { SLOTS, KIND, kindOf, CATS, catOf, dateOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
+  const api = { MAKERS: BRAND.map(b => b[0]), SLOTS, KIND, kindOf, CATS, catOf, dateOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
   root.WearCloset = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
