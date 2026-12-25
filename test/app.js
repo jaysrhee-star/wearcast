@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 3', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 4', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -255,7 +255,7 @@
   // ---------- 옷장 ----------
   function closetDlg() {
     D = null;
-    open('내 옷장', `<button class="btn wide" data-add>옷 추가</button><div class="clo">${closet.length ? K.SLOTS.map(sl => { const l = closet.filter(i => K.kindOf(i.kind).slot === sl).sort((a, b) => b.at - a.at); return l.length ? `<h3>${sl} ${l.length}</h3>` + l.map(i => `<button class="row" data-e="${i.id}">${pic(i)}<span class="g"><b>${esc(i.name || i.kind)}</b><br><span class="mut">${esc([i.color, i.size, i.brand].filter(Boolean).join(' · '))}</span></span></button>`).join('') : ''; }).join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
+    open('내 옷장', `<button class="btn wide" data-add>옷 추가</button><div class="clo">${closet.length ? K.SLOTS.map(sl => { const l = closet.filter(i => K.kindOf(i.kind).slot === sl).sort((a, b) => b.at - a.at); return l.length ? `<h3>${sl} ${l.length}</h3><div class="tiles">` + l.map(i => `<button class="tile" data-e="${i.id}">${pic(i)}<span class="sz">${i.size ? '사이즈 ' + esc(i.size) : '사이즈 없음'}</span><b>${esc(i.name || i.kind)}</b><span class="mut">${esc([i.color, i.brand].filter(Boolean).join(' · '))}</span></button>`).join('') + '</div>' : ''; }).join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
       <div class="chips" style="margin-top:18px">${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>`, b => {
       b.querySelector('[data-add]').onclick = () => itemDlg({ kind: '맨투맨·후드', color: '블랙', hex: K.COLORS.블랙, thick: 0, isNew: true });
       b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => itemDlg(Object.assign({}, closet.find(i => i.id === x.dataset.e))); });
@@ -285,7 +285,7 @@
         if (!live()) return;
         ['kind', 'thick', 'note'].concat(FLD.map(x => x[0])).forEach(k => { q(`[name=${k}]`).value = mine[k] == null ? '' : mine[k]; });
         q('[data-cn]').textContent = mine.color; b.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === mine.color));
-        q('[data-ph]').innerHTML = mine.photo || mine.img ? `<img src="${esc(mine.photo || mine.img)}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><button class="chip" data-np style="margin-top:8px">사진 빼기</button>` : '';
+        q('[data-ph]').innerHTML = mine.photo || mine.img ? `<img src="${esc(mine.photo || mine.img)}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><small class="sz" data-sz>${mine.size ? '사이즈 ' + esc(mine.size) : '사이즈 없음'}</small><button class="chip" data-np style="margin-top:8px">사진 빼기</button>` : '';
         const np = q('[data-np]'); if (np) np.onclick = () => { mine.photo = mine.img = ''; fill(); };
         const st = q('[data-st]'); st.textContent = mine.msg || ''; st.className = 'stat' + (mine.bad ? ' bad' : '');
         const box = q('[data-raw]');
@@ -382,11 +382,18 @@
         catch (er) { say('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', true); } fill();
       };
       b.querySelectorAll('[name]').forEach(x => { x.oninput = () => { mine[x.name] = x.value; if (mine.auto) mine.auto[x.name] = false; if (x.name === 'kind') mine.kindSet = true;
-        if (x.name === 'code' || x.name === 'brand') { findBox(); const F = f0(); F.n++; F.busy = false; F.st = ''; F.list = []; imgBox(); }
+        if (x.name === 'size' && q('[data-sz]')) q('[data-sz]').textContent = x.value ? '사이즈 ' + x.value : '사이즈 없음';
+        if (x.name === 'code' || x.name === 'brand') { mine.asked = false; findBox(); const F = f0(); F.n++; F.busy = false; F.st = ''; F.list = []; imgBox(); }
         if (x.name === 'name' && !mine.kindSet && mine.isNew) { const g = K.guessKind(x.value); if (g && g !== mine.kind) { mine.kind = g; q('[name=kind]').value = g; say(`이름을 보고 종류를 골랐어요: ${g}. 다르면 바꿔 주세요.`); } } }; });
       b.querySelectorAll('[data-c]').forEach(x => { x.onclick = () => { mine.color = x.dataset.c; mine.hex = K.COLORS[mine.color]; mine.colorSet = true; fill(); }; });
       q('[data-back]').onclick = closetDlg;
-      q('[data-save]').onclick = () => { const it = K.clean(Object.assign({}, mine, { at: Date.now() })); if (saveCloset(closet.filter(i => i.id !== it.id).concat(it))) { U.look = 0; U.own = true; closetDlg(); render(); toast('옷장에 저장했어요'); } };
+      q('[data-save]').onclick = () => {
+        // 대표이미지를 아직 안 고른 채 저장하면 한 번만 알려 줌 (다시 누르면 이미지 없이 저장)
+        const F = f0(); if (!mine.photo && !mine.img && !mine.asked && !F.bad && K.imagePlans(mine).length) {
+          mine.asked = true; if (!F.st) findImg(); q('[data-imgs]').scrollIntoView({ block: 'start' });
+          return toast(F.list.length && !F.busy ? '내 옷과 같은 색 사진을 골라 주세요. 그냥 저장하려면 저장을 다시 누르세요' : '대표이미지를 찾는 중이에요. 그냥 저장하려면 저장을 다시 누르세요');
+        }
+        const it = K.clean(Object.assign({}, mine, { at: Date.now() })); if (saveCloset(closet.filter(i => i.id !== it.id).concat(it))) { U.look = 0; U.own = true; closetDlg(); render(); toast('옷장에 저장했어요'); } };
       const dl = q('[data-del]'); if (dl) dl.onclick = () => { if (confirm('이 옷을 옷장에서 지울까요?') && saveCloset(closet.filter(i => i.id !== mine.id))) { U.look = 0; closetDlg(); render(); toast('지웠어요'); } };
       fill();
     });
