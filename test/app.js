@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 14', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 15', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -13,9 +13,37 @@
   let closet = [], D = null; // D: 작성 중인 옷 (잠금이 걸려도 유지)
   { const raw = localStorage.getItem(CK); if (raw) try { closet = K.merge([], JSON.parse(raw).items); } catch (e) { try { localStorage.setItem(CK + '.damaged', raw); } catch (e2) {} } }
   function saveCloset(next) {
-    try { localStorage.setItem(CK, JSON.stringify({ v: 1, items: next })); closet = next; return true; }
+    try { localStorage.setItem(CK, JSON.stringify({ v: 1, items: next })); closet = next; Gd.changed(); return true; }
     catch (e) { alert('저장 공간이 부족해 저장하지 못했어요. 옷 사진을 빼고 저장하거나, 쓰지 않는 옷을 지워 주세요.'); return false; }
   }
+  // Google Drive 보관: 연결 정보와 마지막 저장 시각은 이 기기에만 둠
+  const DK = 'wearcast-test.drive', W = window.WearDrive;
+  const Gd = (() => {
+    let g = {}, tm = 0, busy = null, err = ''; try { g = JSON.parse(localStorage.getItem(DK) || '{}') || {}; } catch (e) {}
+    const keep = () => { try { localStorage.setItem(DK, JSON.stringify(g)); } catch (e) {} }, show = () => { const b = $('#main [data-gd]'); if (b) gdBox(b); };
+    const on = () => !!(g.url && g.key), wrap = fn => { if (busy) return busy; err = ''; busy = fn().then(x => { err = ''; return x; }, e => { err = e.message; throw e; }).finally(() => { busy = null; show(); }); show(); return busy; };
+    // 다른 기기에서 먼저 바뀌었으면 두 옷장을 합친 뒤 저장
+    async function put() {
+      for (let n = 0; n < 3; n++) {
+        const sent = closet, r = await W.call(g, { op: 'save', base: g.rev || '', data: { app: 'wearcast', v: 1, items: sent } });
+        if (r.ok) { g.rev = r.rev; g.at = r.savedAt; g.dirty = closet !== sent; keep(); return r; }
+        const m = K.merge(closet, (r.data && r.data.items) || []); g.rev = r.rev; keep(); if (m.length !== closet.length && !keepLocal(m)) throw new Error('이 기기의 저장 공간이 부족해 합치지 못했어요.');
+      }
+      throw new Error('다른 기기와 동시에 저장하고 있어요. 잠시 후 다시 저장해 주세요.');
+    }
+    const keepLocal = m => { try { localStorage.setItem(CK, JSON.stringify({ v: 1, items: m })); closet = m; return true; } catch (e) { return false; } };
+    return {
+      on, get g() { return g; }, get busy() { return !!busy; }, get err() { return err; },
+      changed() { if (!on()) return; g.dirty = true; keep(); clearTimeout(tm); tm = setTimeout(() => this.auto(), 2500); },
+      auto() { if (on() && g.dirty && navigator.onLine && !busy) wrap(put).then(() => { refreshCloset(); if (g.dirty) this.changed(); }, () => {}); },
+      save: () => wrap(put),
+      load: () => wrap(async () => { const r = await W.call(g, { op: 'load' }); if (!r.data) return -1; const n = closet.length, m = K.merge(closet, r.data.items || []), had = JSON.stringify(m) !== JSON.stringify(K.merge([], r.data.items || [])); if (!keepLocal(m)) throw new Error('이 기기의 저장 공간이 부족해 불러오지 못했어요.'); g.rev = r.rev; g.at = r.data.savedAt; g.dirty = had; keep(); return m.length - n; }),
+      draft() { if (!g.newKey) { g.newKey = W.newKey(); keep(); } return g.newKey; },
+      async connect(c) { await W.call(c, { op: 'ping' }); g = { url: c.url, key: c.key, rev: '', dirty: true }; keep(); },
+      off() { clearTimeout(tm); g = {}; err = ''; localStorage.removeItem(DK); show(); }
+    };
+  })();
+  addEventListener('online', () => Gd.auto()); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Gd.auto(); });
   // mode: 'here' 내 위치 / 'city' 직접 고른 곳 / 'trip' 여행·출장
   let U = { tab: 'look', cat: '', mode: 'here', place: null, data: null, at: 0, day: 0, look: 0, own: true, trip: null, err: null, busy: false, stale: false };
   let seq = 0, locked = true;
@@ -267,8 +295,8 @@
     const cats = K.CATS.map(c => ({ name: c.name, l: closet.filter(i => K.catOf(i.kind) === c.name).sort((a, b) => b.at - a.at) })).filter(c => c.l.length); if (!cats.some(c => c.name === U.cat)) U.cat = '';
     const seen = closet.filter(i => !U.cat || K.catOf(i.kind) === U.cat), full = sel && seen.every(i => sel.has(i.id));
     $('#main').innerHTML = `<section class="card wide2 closet">${sel ? `<div class="pick"><b role="status">${sel.size ? `${sel.size}벌을 골랐어요` : '지울 옷을 눌러 고르세요'}</b><div class="chips"><button class="btn danger" data-dl ${sel.size ? '' : 'disabled'}>${sel.size ? `${sel.size}벌 ` : ''}지우기</button><button class="chip" data-all>${full ? '모두 해제' : U.cat ? `${U.cat} 모두 고르기` : '모두 고르기'}</button><button class="chip" data-cx>취소</button></div></div>` : `<div class="tools"><button class="btn" data-add>옷 추가</button>${closet.length ? '<button class="btn sec" data-ds>옷 지우기</button>' : ''}</div>`}<div class="clo">${cats.length > 1 ? `<div class="cats" role="group" aria-label="카테고리">${[['', '전체', closet.length], ...cats.map(c => [c.name, c.name, c.l.length])].map(([v, t, n]) => `<button class="chip" data-ct="${v}" aria-pressed="${v === U.cat}">${t} ${n}</button>`).join('')}</div>` : ''}${closet.length ? cats.filter(c => !U.cat || c.name === U.cat).map(c => `<h3>${c.name} ${c.l.length}</h3><div class="tiles">` + c.l.map(i => `<button class="tile" data-e="${i.id}" ${sel ? `aria-pressed="${sel.has(i.id)}"` : ''}>${pic(i)}<span class="sz">${i.size ? '사이즈 ' + esc(i.size) : '사이즈 없음'}</span><span class="mk${i.brand ? '' : ' mut'}">${esc(i.brand || '메이커 없음')}</span><b>${esc(i.name || i.kind)}</b><span class="mut">${esc(i.color)}</span>${i.bought ? `<span class="mut">${i.bought.replace(/-/g, '.')} 구매</span>` : ''}</button>`).join('') + '</div>').join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
-      <div class="chips" style="margin-top:18px">${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p></section>`; render(); scrollTo(0, 0);
-    { const b = $('#main');
+      <div class="chips" style="margin-top:18px">${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><div class="gd" data-gd></div><input type="file" accept=".json,application/json" data-f hidden></section>`; render(); scrollTo(0, 0);
+    { const b = $('#main'); gdBox(b.querySelector('[data-gd]'));
       b.querySelectorAll('[data-ct]').forEach(x => { x.onclick = () => { const l = b.querySelector('.cats').scrollLeft; U.cat = x.dataset.ct; closetDlg(sel); const c = $('#main .cats'); if (c) c.scrollLeft = l; }; });
       if (sel) {
         const again = n => { const y = scrollY; closetDlg(n); scrollTo(0, y); };
@@ -282,6 +310,46 @@
       const f = b.querySelector('[data-f]'); b.querySelector('[data-imp]').onclick = () => f.click();
       f.onchange = async () => { try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'wearcast' || !Array.isArray(j.items)) throw 0; const n = closet.length; if (saveCloset(K.merge(closet, j.items))) { closetDlg(); toast(`옷 ${closet.length - n}벌을 더했어요`); } } catch (e) { toast('WearCast 백업 파일이 아니에요'); } };
     }
+  }
+  // ---------- Google Drive ----------
+  const when = t => t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  function gdBox(b) {
+    const g = Gd.g, st = Gd.busy ? 'Google Drive와 주고받는 중' : Gd.err ? Gd.err : g.dirty ? '아직 Drive에 저장하지 않은 변경이 있어요.' : g.at ? `마지막 저장: ${when(g.at)}` : '';
+    b.innerHTML = Gd.on() ? `<b>Google Drive 자동 저장 켜짐</b><p class="${Gd.err && !Gd.busy ? 'bad' : 'mut'}" role="status">${esc(st)}</p><div class="chips"><button class="chip" data-g="save" ${Gd.busy || !closet.length ? 'disabled' : ''}>지금 저장</button><button class="chip" data-g="load" ${Gd.busy ? 'disabled' : ''}>Drive에서 불러오기</button><button class="chip" data-g="set">연결 관리</button></div>`
+      : `<b>Google Drive에 보관하기</b><p class="mut">지금은 옷장이 이 기기에만 저장돼 있어요. 연결하면 바뀔 때마다 내 Drive에 자동으로 저장하고, 휴대폰을 바꿔도 불러올 수 있어요.</p><div class="chips"><button class="btn" data-g="set">Google Drive 연결</button></div>`;
+    b.onclick = async e => {
+      const k = e.target.dataset.g; if (!k) return; if (k === 'set') return gdDlg();
+      try { if (k === 'save') { const r = await Gd.save(); refreshCloset(); toast(`Drive에 옷 ${r.count}벌을 저장했어요`); } else { const n = await Gd.load(); refreshCloset(); Gd.auto(); toast(n < 0 ? 'Drive에 저장된 옷장이 아직 없어요' : n ? `옷 ${n}벌을 불러왔어요` : 'Drive와 같아요. 새로 더할 옷이 없어요'); } } catch (er) { toast(er.message); }
+    };
+  }
+  const refreshCloset = () => { if (U.tab === 'closet' && !dlg.open && !$('#main .pick')) closetDlg(); };
+  function gdDlg() {
+    if (Gd.on()) return open('Google Drive 연결 관리', `<p class="mut">내 Drive의 ‘WearCast 백업’ 폴더에 저장해요. 날짜별 사본은 14개까지 남아요.</p>
+      <h3 style="margin-top:16px">다른 휴대폰에서 쓰기</h3><p class="mut">연결 주소를 복사해 새 휴대폰의 WearCast에 붙여넣으세요. 이 주소가 있으면 누구나 옷장을 볼 수 있으니 다른 사람에게 보내지 마세요.</p><div class="chips"><button class="chip" data-c>연결 주소 복사</button></div>
+      <h3 style="margin-top:16px">연결 끊기</h3><p class="mut">이 기기의 옷장과 Drive에 저장된 파일은 그대로 남아요.</p><div class="chips"><button class="chip del" data-x>연결 끊기</button></div>`, b => {
+      b.querySelector('[data-c]').onclick = () => copy(`${Gd.g.url}#${Gd.g.key}`, '연결 주소를 복사했어요'); b.querySelector('[data-x]').onclick = () => { if (confirm('Google Drive 자동 저장을 끌까요?')) { Gd.off(); dlg.close(); toast('연결을 끊었어요'); } };
+    });
+    const key = Gd.draft();
+    open('Google Drive 연결', `<p class="mut">처음 한 번만 하면 돼요. <b>컴퓨터에서 하면 편해요.</b></p><ol class="steps">
+      <li><button class="btn" data-s>스크립트 복사</button></li>
+      <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Apps Script 새 프로젝트</a>를 열고, 있던 내용을 모두 지운 뒤 붙여넣고 저장하세요.</li>
+      <li><b>배포 → 새 배포 → 웹 앱</b>을 고르고, 실행 계정은 <b>나</b>, 액세스 권한은 <b>모든 사용자</b>로 배포하세요. 권한을 물으면 내 계정으로 허용하세요.</li>
+      <li>나온 <b>웹 앱 URL</b>을 아래에 붙여넣으세요.</li></ol>
+      <label class="f">웹 앱 URL 또는 다른 기기의 연결 주소<input name="gu" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label><p class="stat" data-gs role="status"></p><button class="btn wide" data-go style="margin-top:8px">연결하기</button>
+      <details><summary>안전한가요?</summary><p class="mut">스크립트는 내 Google 계정 안에서만 돌아가고 ‘WearCast 백업’ 폴더의 파일만 다뤄요. 다만 Google의 권한 화면에는 Drive 전체 권한으로 표시돼요. ‘모든 사용자’로 배포해도 이 앱이 만든 열쇠가 없으면 읽거나 쓸 수 없어요.</p></details>`, b => {
+      const q = s => b.querySelector(s), say = (m, bad) => { q('[data-gs]').textContent = m; q('[data-gs]').className = 'stat' + (bad ? ' bad' : ''); };
+      q('[data-s]').onclick = () => copy(W.script(key), '스크립트를 복사했어요');
+      q('[data-go]').onclick = async () => {
+        const c = W.parse(q('[name=gu]').value); if (!c) return say('주소를 확인해 주세요. https://script.google.com/macros/s/ 로 시작하고 /exec 로 끝나야 해요.', true); if (!c.key) c.key = key;
+        q('[data-go]').disabled = true; say('연결을 확인하는 중');
+        try { await Gd.connect(c); say('Drive에 있던 옷장을 확인하는 중'); const n = await Gd.load(); Gd.g.dirty = true; if (closet.length) await Gd.save(); if (dlg.open) dlg.close(); closetDlg(); toast(n > 0 ? `연결했어요. Drive에서 옷 ${n}벌을 불러왔어요` : closet.length ? `연결했어요. 옷 ${closet.length}벌을 저장했어요` : '연결했어요'); }
+        catch (er) { q('[data-go]').disabled = false; say(er.message, true); }
+      };
+    });
+  }
+  async function copy(t, ok) {
+    try { await navigator.clipboard.writeText(t); return toast(ok); } catch (e) {}
+    const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; (dlg.open ? dlg : document.body).appendChild(a); a.select(); const y = document.execCommand('copy'); a.remove(); toast(y ? ok : '복사하지 못했어요. 다시 눌러 주세요');
   }
   // 옷 입력 창을 닫고 열었던 화면으로 (코디에서 열었으면 코디로)
   const leave = () => { if (U.tab === 'closet') closetDlg(); else { D = null; dlg.close(); render(); } };
@@ -525,7 +593,7 @@
     async function press(k) {
       if (busy || !mode) return;
       if (k === 'cancel') { if (!get()) put({ on: false }); return enter(); }
-      if (k === 'forgot') { if (confirm('PIN은 찾을 수 없어요. 초기화하면 WearCast의 PIN, 설정, 내 옷장이 모두 지워져요. 다른 앱의 기록은 그대로예요. 초기화할까요?')) { localStorage.removeItem(PK); localStorage.removeItem(KEY); localStorage.removeItem(CK); localStorage.removeItem(CK + '.damaged'); location.reload(); } return; }
+      if (k === 'forgot') { if (confirm('PIN은 찾을 수 없어요. 초기화하면 WearCast의 PIN, 설정, 내 옷장, Google Drive 연결이 모두 지워져요. Drive에 저장된 파일은 남아요. 다른 앱의 기록은 그대로예요. 초기화할까요?')) { localStorage.removeItem(PK); localStorage.removeItem(KEY); localStorage.removeItem(CK); localStorage.removeItem(CK + '.damaged'); localStorage.removeItem(DK); location.reload(); } return; }
       if (k === 'del') { buf = buf.slice(0, -1); return draw(el.querySelector('.sub').textContent); }
       if (k !== 'ok') { if (buf.length >= max()) return; buf += k; draw(mode === 'check' ? 'PIN을 입력하세요.' : el.querySelector('.sub').textContent); if (!(mode === 'check' && buf.length === max())) return; }
       busy = true; try { await submit(); } finally { busy = false; }
