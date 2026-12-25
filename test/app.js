@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 4', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 5', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -328,8 +328,11 @@
         try { // 허용된 곳은 작은 사본을 저장해 인터넷 없이도 보이게 함
           const i = await new Promise((ok, no) => { const m = new Image(); m.crossOrigin = 'anonymous'; m.onload = () => ok(m); m.onerror = no; m.src = x.u + '&cb=1'; });
           const k = 320 / Math.max(i.naturalWidth, i.naturalHeight), c = document.createElement('canvas'); c.width = i.naturalWidth * k; c.height = i.naturalHeight * k; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height);
-          const h = K.dominant(g.getImageData(Math.round(c.width * .35), Math.round(c.height * .35), Math.round(c.width * .3), Math.round(c.height * .3)).data); mine.photo = c.toDataURL('image/jpeg', .75); mine.hex = h || mine.hex; mine.color = K.colorName(mine.hex);
-        } catch (e) { if (/uniqlo/.test(x.u)) { mine.color = K.uqColor(x.c); mine.hex = K.COLORS[mine.color]; } }
+          // 모델 사진: 하의는 가운데가 다리 사이 배경이라 허리 쪽에서 색을 찾고, 새하얀 배경은 뺌
+          const part = y => { const d = g.getImageData(Math.round(c.width * .35), Math.round(c.height * y), Math.round(c.width * .3), Math.round(c.height * (y < .3 ? .14 : .3))).data, o = []; for (let j = 0; j < d.length; j += 4) if (Math.min(d[j], d[j + 1], d[j + 2]) < 250) o.push(d[j], d[j + 1], d[j + 2], 255); return { o, full: o.length / d.length }; };
+          const mid = part(.35), low = K.kindOf(mine.kind).slot === '하의' || mid.full < .5, use = low ? part(.2) : mid, h = use.full > (low ? .6 : .3) ? K.dominant(use.o) : K.COLORS.화이트;
+          mine.photo = c.toDataURL('image/jpeg', .75); if (h && !mine.colorSet) { mine.hex = h; mine.color = K.colorName(h); }
+        } catch (e) { if (/uniqlo/.test(x.u) && !mine.colorSet) { mine.color = K.uqColor(x.c); mine.hex = K.COLORS[mine.color]; } }
         F.st = `${x.brand} 대표이미지를 넣었어요. 같은 옷인지 확인해 주세요. 색상: ${mine.color}`; F.bad = false; fill();
       }
       // 품번으로 제품 찾기: 새 창에서 제품을 확인하고 이름을 붙여넣으면 종류까지 채움
