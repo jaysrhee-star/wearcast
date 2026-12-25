@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 15', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 16', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -164,7 +164,7 @@
     const m = $('#main');
     if (U.busy && (!U.data || U.mode === 'trip')) { m.innerHTML = '<div class="card msg wide2"><p>내 위치와 날씨를 확인하고 있어요.<br><span class="mut">위치 허용 창이 뜨면 ‘허용’을 눌러 주세요.</span></p></div>'; return; }
     if (U.err || !U.data) { m.innerHTML = `<div class="card msg wide2"><h2>날씨를 보여 드릴 수 없어요</h2><p class="mut">${esc(U.err || '')}</p><div class="chips" style="justify-content:center"><button class="btn" data-a="retry">다시 시도</button><button class="btn sec" data-a="place">지역 직접 고르기</button></div></div>`; return; }
-    m.innerHTML = U.mode === 'trip' ? tripView() : dayView();
+    m.innerHTML = U.mode === 'trip' ? tripView() : dayView(); drawReal();
   }
   function dayView() {
     const now = L.localNow(U.data.offset), d0 = now.slice(0, 10), H = U.data.hours, list = [];
@@ -175,10 +175,10 @@
     const hrs = H.filter(x => x.date === s.date && (s.date !== d0 || x.h >= Number(now.slice(11, 13))));
     return `<nav class="days" aria-label="날짜">${list.map((x, i) => `<button class="day" data-day="${i}" aria-pressed="${i === U.day}"><b>${dayName(L.dayDiff(d0, x.date), x.date)}</b>${icon(x.kind, L.KIND_KO[x.kind])}<span>${r0(x.tMin)}°/${r0(x.tMax)}°</span></button>`).join('')}</nav>
       <section class="hero"><div><div class="c">${L.KIND_KO[s.kind]}, ${f.stepKo}</div><div class="t">${r0(s.tMin)}°<span aria-label="에서"> / </span>${r0(s.tMax)}°</div><div class="f">체감 ${rng(s.fMin, s.fMax)}</div>
-        <dl>${s.pop != null ? `<div><dt>강수확률</dt><dd>${r0(s.pop)}%</dd></div>` : ''}${s.snow >= 0.5 ? `<div><dt>눈</dt><dd>${s.snow}cm</dd></div>` : s.mm >= 0.5 ? `<div><dt>비</dt><dd>${s.mm}mm</dd></div>` : ''}<div><dt>바람</dt><dd>${r0(s.wind)}m/s</dd></div>${s.uv >= 3 ? `<div><dt>자외선</dt><dd>${r0(s.uv)}</dd></div>` : ''}</dl></div>${figure(mine ? K.figOf(f, mine) : f.fig)}</section>
+        <dl>${s.pop != null ? `<div><dt>강수확률</dt><dd>${r0(s.pop)}%</dd></div>` : ''}${s.snow >= 0.5 ? `<div><dt>눈</dt><dd>${s.snow}cm</dd></div>` : s.mm >= 0.5 ? `<div><dt>비</dt><dd>${s.mm}mm</dd></div>` : ''}<div><dt>바람</dt><dd>${r0(s.wind)}m/s</dd></div>${s.uv >= 3 ? `<div><dt>자외선</dt><dd>${r0(s.uv)}</dd></div>` : ''}</dl></div></section>
+      ${wearCard(f, `${dayName(L.dayDiff(d0, s.date), s.date)} ${L.ACT[P.act].ko} 옷차림`, mine, s)}
       <section class="card"><h3>무엇을 하나요?</h3><form class="plan" data-plan><input name="q" placeholder="예: 등산, 결혼식, 부산 출장" aria-label="할 일 입력" autocomplete="off" enterkeyhint="done"><button class="btn">추천</button></form>
         <div class="chips">${Object.entries(L.ACT).map(([k, a]) => `<button class="chip" data-act="${k}" aria-pressed="${k === P.act}">${a.ko}</button>`).join('')}<button class="chip" data-a="trip">여행·출장</button></div></section>
-      ${wearCard(f, `${dayName(L.dayDiff(d0, s.date), s.date)} ${L.ACT[P.act].ko} 옷차림`, mine, s)}
       <section class="chg" aria-label="날씨 변화">${ch.length ? ch.map(c => `<div class="${c.on ? 'on' : ''}">${icon(c.kind)}<div><b>${esc(c.title)}</b><p>${esc(c.body)}</p><p class="mut">${esc(c.tip)}</p></div></div>`).join('') : `<div>${icon('clear')}<div><b>큰 날씨 변화가 없어요</b><p class="mut">앞으로 며칠간 눈·비, 무더위, 강추위, 강풍 예보가 없어요.</p></div></div>`}</section>
       <section class="card wide2"><h3>시간별 날씨</h3><div class="hrs" tabindex="0" aria-label="시간별 날씨">${hrs.map(x => `<div>${x.h}시${icon(L.kindOf(x.code), L.KIND_KO[L.kindOf(x.code)])}<b>${r0(x.temp)}°</b><small>체감 ${r0(x.feel)}°</small><small>${x.pop ? r0(x.pop) + '%' : ''}</small></div>`).join('')}</div></section>${foot()}`;
   }
@@ -188,9 +188,54 @@
   // 옷장에 없는 옷: 추천 옷, 대신 입을 만한 종류, 찾아보기, 등록
   const needBox = list => list.length ? `<div class="need"><b>내 옷장에 없는 옷 ${list.length}</b><p class="mut">이 코디에 필요한 옷이에요.</p>${list.map(({ i, m }) => { const alt = m.kinds.filter(k => i.text.replace(/ /g, '').indexOf(k.replace(/ /g, '')) < 0); return `<div class="nd"><span class="sw" style="background:${i.hex}"></span><div><b>${i.color} ${esc(i.text)}</b>${alt.length ? `<p class="mut">이런 옷도 어울려요: ${esc(alt.join(', '))}</p>` : ''}<div class="chips"><a class="chip" href="https://search.naver.com/search.naver?query=${encodeURIComponent(i.color + ' ' + i.text)}" target="_blank" rel="noopener">비슷한 옷 찾아보기</a><button class="chip" data-reg="${esc((m.kinds[0] || K.KIND.find(k => k.slot === i.slot).name) + '|' + i.color)}">이미 있어요, 등록하기</button></div></div></div>`; }).join('')}</div>` : '';
   const seg = () => closet.length ? `<div class="seg"><button data-own="1" aria-pressed="${U.own}">내 옷으로</button><button data-own="0" aria-pressed="${!U.own}">추천 코디</button></div>` : `<button class="btn sec wide" data-a="closet" style="margin-top:12px">내 옷 등록하고 코디 받기</button>`;
+  // ---------- 코디 이미지: 옷 배치 / 실사 / 그림 ----------
+  const V = window.WearLook, AK = 'wearcast-test.ai'; let ai = {}; try { ai = JSON.parse(localStorage.getItem(AK) || '{}') || {}; } catch (e) {}
+  const keepAi = () => { try { localStorage.setItem(AK, JSON.stringify(ai)); } catch (e) {} }, mon = () => new Date().toISOString().slice(0, 7), used = () => ai.mon === mon() ? ai.n || 0 : 0;
+  const A = { cur: null, busy: '', err: '', url: '', urlKey: '' }; // cur: 지금 보이는 코디, busy: 만드는 중인 코디
+  const hash = t => { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+  function lookBox(items, fig, f) {
+    const v = P.view || 'board', place = { sport: 'an outdoor running path', outdoor: 'a hiking trail', formal: 'an elegant building entrance', smart: 'a modern city street' }[f.style] || 'a quiet city street';
+    A.cur = { items, place, key: hash(JSON.stringify([items.map(i => [i.slot, i.text, i.color, i.hex, i.own && i.own.id, i.own && i.own.at]), ai.who, place])) };
+    const cell = (i, sm) => `<figure class="${sm ? 'sm' : ''}">${i.own && (i.own.photo || i.own.img) ? `<img src="${esc(i.own.photo || i.own.img)}" alt="" onerror="this.remove()">` : V.shape(i.text, i.slot, i.hex)}<figcaption>${i.color} ${esc(i.text)}${!closet.length || i.own ? '' : '<span class="tag no">옷장에 없음</span>'}</figcaption></figure>`;
+    return `<div class="seg view" role="group" aria-label="코디 이미지 종류">${[['board', '옷 배치'], ['real', '실사'], ['fig', '그림']].map(([k, t]) => `<button data-view="${k}" aria-pressed="${k === v}">${t}</button>`).join('')}</div>
+      ${v === 'board' ? `<div class="board">${items.filter(i => i.slot !== '소품').map(i => cell(i)).join('')}${items.filter(i => i.slot === '소품').map(i => cell(i, 1)).join('')}</div>` : v === 'fig' ? `<div class="board one">${figure(fig)}</div>` : '<div class="real" data-real></div>'}`;
+  }
+  async function drawReal() {
+    const b = $('#main [data-real]'), c = A.cur; if (!b || !c) return;
+    const cost = `1장 약 $${V.USD.toFixed(3)}, 대략 50원`, n = used(), foot2 = n ? `<p class="mut">이번 달 ${n}장, 약 $${(n * V.USD).toFixed(2)}</p>` : '';
+    if (!ai.key) { b.innerHTML = '<p>모델이 이 옷을 입은 사진을 AI로 만들어요.</p><p class="mut">구글 Gemini를 쓰며 유료예요. 내 API 키를 한 번 연결해야 해요.</p><button class="btn" data-ai="set">실사 연결하기</button>'; return; }
+    if (A.busy === c.key) { b.innerHTML = '<div class="wait"><i></i><p role="status">실사 이미지를 만드는 중이에요. 30초쯤 걸릴 수 있어요.</p></div>'; return; }
+    if (A.urlKey !== c.key) { const blob = await V.get(c.key); if (A.cur !== c || !b.isConnected) return; if (A.url) URL.revokeObjectURL(A.url); A.url = blob ? URL.createObjectURL(blob) : ''; A.urlKey = c.key; }
+    const ph = c.items.filter(i => i.own && i.own.photo).length, err = A.err && A.errKey === c.key ? `<p class="bad" role="status">${esc(A.err)}</p>` : '';
+    b.innerHTML = A.url ? `<img class="shot-ai" src="${A.url}" alt="AI로 만든 코디 실사 이미지">${err}<p class="mut">AI로 만든 이미지라 실제 옷과 색, 무늬, 핏이 다를 수 있어요.</p><div class="chips"><button class="chip" data-ai="go" ${A.busy ? 'disabled' : ''}>다시 만들기 (${cost})</button><button class="chip" data-ai="set">연결 관리</button></div>${foot2}`
+      : `${err}<p>이 코디의 실사 이미지는 아직 없어요.</p><p class="mut">${ph ? `내 옷 사진 ${ph}장과 옷 정보를 구글로 보내요.` : '옷 이름과 색을 구글로 보내요.'}</p><button class="btn" data-ai="go" ${A.busy ? 'disabled' : ''}>${A.busy ? '다른 코디를 만드는 중' : '실사로 만들기'}</button><p class="mut">${cost}</p><div class="chips"><button class="chip" data-ai="set">연결 관리</button></div>${foot2}`;
+  }
+  async function makeReal() {
+    const c = A.cur; if (!c || A.busy || !ai.key) return; const d = new Date().toISOString().slice(0, 10); if (ai.day !== d) { ai.day = d; ai.dn = 0; }
+    if (ai.dn >= 20 && !confirm(`오늘 ${ai.dn}장을 만들었어요. 계속 만들까요?`)) return;
+    A.busy = c.key; A.err = ''; drawReal();
+    try {
+      const blob = await V.make(ai.key, c.items.map(i => ({ slot: i.slot, text: i.text, color: i.color, hex: i.hex, brand: i.own && i.own.brand, photo: i.own && i.own.photo })), ai.who, c.place);
+      ai.n = used() + 1; ai.mon = mon(); ai.dn++; keepAi(); await V.put(c.key, blob); if (A.urlKey === c.key || (A.cur && A.cur.key === c.key)) { if (A.url) URL.revokeObjectURL(A.url); A.url = URL.createObjectURL(blob); A.urlKey = c.key; }
+    } catch (e) { A.err = e.message; A.errKey = c.key; }
+    A.busy = ''; drawReal(); if (!$('#main [data-real]') && !A.err) toast('실사 이미지를 만들었어요');
+  }
+  function aiDlg() {
+    const has = !!ai.key;
+    open('실사 이미지 연결', `<p class="mut">구글 Gemini 이미지 모델을 써요. 1장에 약 $${V.USD.toFixed(3)}(대략 50원)이고 무료 등급이 없어 <b>결제 등록이 필요해요.</b> 요금은 내 구글 계정으로 나와요.</p><ol class="steps">
+      <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 API 키를 만들고 <b>Gemini API 전용</b>으로 제한하세요.</li><li>같은 곳에서 결제를 등록하고, 요금 알림을 켜 두세요.</li><li>키를 아래에 붙여넣으세요. 다른 사람이나 채팅에 보내지 마세요.</li></ol>
+      <label class="f">API 키<input name="ak" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${has ? '저장된 키가 있어요. 바꿀 때만 넣으세요' : '여기에 붙여넣기'}"></label>
+      <label class="f">입을 모델<select name="who"><option value="man">남성</option><option value="woman">여성</option><option value="doll">마네킹</option></select></label>
+      <p class="mut" style="margin-top:12px">키는 이 기기에만 저장하고 Google Drive 백업에는 넣지 않아요. 얼굴이 나오지 않는 사진으로 만들어요.</p>
+      <button class="btn wide" data-go style="margin-top:12px">저장</button>${has ? '<button class="btn sec wide del" data-x style="margin-top:8px">키 지우기</button>' : ''}`, b => {
+      const w = b.querySelector('[name=who]'); w.value = ai.who || 'man';
+      b.querySelector('[data-go]').onclick = () => { const k = b.querySelector('[name=ak]').value.trim(); if (!k && !has) return toast('API 키를 넣어 주세요'); if (k && !/^[\w.-]{20,200}$/.test(k)) return toast('키 모양이 올바르지 않아요. 앞뒤 빈칸 없이 붙여넣어 주세요'); if (k) ai.key = k; ai.who = w.value; A.err = ''; keepAi(); dlg.close(); render(); toast('저장했어요'); };
+      const x = b.querySelector('[data-x]'); if (x) x.onclick = () => { if (!confirm('이 기기에서 API 키를 지울까요?')) return; delete ai.key; keepAi(); dlg.close(); render(); toast('키를 지웠어요'); };
+    });
+  }
   function ownCard(f, title, c, s) {
-    const miss = c.items.filter(i => i.missing);
-    return `<section class="card"><div class="look"><div><h3>${esc(title)}</h3><p class="mut">내 옷장 코디 ${c.n > 1 ? `${U.look % c.n + 1}/${c.n}` : ''}</p></div>${c.n > 1 ? '<button class="btn sec" data-a="look">다른 코디</button>' : ''}</div>${seg()}
+    const miss = c.items.filter(i => i.missing), B = c.items.map(i => ({ slot: i.slot, text: i.text, color: i.color, hex: i.hex, own: i.own || null })).concat(c.extra.map(x => ({ slot: '소품', text: x.name || x.kind, color: x.color, hex: x.hex, own: x })));
+    return `<section class="card"><div class="look"><div><h3>${esc(title)}</h3><p class="mut">내 옷장 코디 ${c.n > 1 ? `${U.look % c.n + 1}/${c.n}` : ''}</p></div>${c.n > 1 ? '<button class="btn sec" data-a="look">다른 코디</button>' : ''}</div>${seg()}${lookBox(B, K.figOf(f, c), f)}
       <ul class="wear">${c.items.map(i => i.missing ? `<li><span>${i.slot}</span><span class="sw" style="background:${i.hex}"></span><span><b>${i.color}</b> ${esc(i.text)} <span class="tag no">옷장에 없음</span></span></li>` : `<li><span>${i.slot}</span>${pic(i.own)}<span><b>${i.color}</b> ${esc(i.text)} <span class="mut">${esc([i.own.size, i.own.brand].filter(Boolean).join(' · '))}</span></span></li>`).join('')}
       ${c.extra.map(i => `<li><span>소품</span>${pic(i)}<span><b>${i.color}</b> ${esc(i.name || i.kind)}</span></li>`).join('')}
       ${f.extra.filter(e => !c.extra.some(x => e.text.indexOf(x.kind) >= 0)).map(e => `<li><span>챙기기</span><span class="sw none"></span><span><b>${esc(e.text)}</b> <span class="mut">${esc(e.why)}</span></span></li>`).join('')}</ul>
@@ -199,8 +244,9 @@
   function wearCard(f, title, c, s) {
     if (c) return ownCard(f, title, c, s);
     const chk = closet.length ? f.items.map(i => ({ i, m: K.match(closet, i, f, s) })) : null, lack = chk ? chk.filter(x => !x.m.have && !x.m.like) : [];
+    const B = f.items.map((i, n) => { const o = chk && chk[n].m.have; return { slot: i.slot, text: o ? o.name || o.kind : i.text, color: o ? o.color : i.color, hex: o ? o.hex : i.hex, own: o || null }; });
     const none = isOwn() && U.mode !== 'trip';
-    return `<section class="card"><div class="look"><div><h3>${esc(title)}</h3><p class="mut">${esc(f.look.name)}</p></div><button class="btn sec" data-a="look">다른 코디</button></div>${U.mode === 'trip' ? '' : seg()}${none ? '<p class="mut" style="margin-top:10px">이 날씨와 할 일에 맞는 내 옷이 아직 없어 추천 코디를 보여 드려요.</p>' : ''}
+    return `<section class="card"><div class="look"><div><h3>${esc(title)}</h3><p class="mut">${esc(f.look.name)}</p></div><button class="btn sec" data-a="look">다른 코디</button></div>${U.mode === 'trip' ? '' : seg()}${none ? '<p class="mut" style="margin-top:10px">이 날씨와 할 일에 맞는 내 옷이 아직 없어 추천 코디를 보여 드려요.</p>' : ''}${lookBox(B, f.fig, f)}
       <ul class="wear">${f.items.map((i, n) => { const m = chk && chk[n].m, o = m && (m.have || m.like); return `<li><span>${i.slot}</span>${o ? pic(o) : `<span class="sw" style="background:${i.hex}"></span>`}<span><b>${i.color}</b> ${esc(i.text)}${!m ? '' : m.have ? ` <span class="tag">있음: ${esc(o.name || o.kind)}</span>` : m.like ? ` <span class="tag alt">대신: ${o.color} ${esc(o.name || o.kind)}</span>` : ' <span class="tag no">옷장에 없음</span>'}</span></li>`; }).join('')}
       <li><span>포인트</span><span class="sw" style="background:${f.look.pointHex}"></span><span><b>${f.look.point}</b> 소품 (${f.act === 'run' ? '모자, 양말' : f.style === 'formal' ? '넥타이, 스카프' : f.extra.some(e => /목도리/.test(e.text)) ? '목도리, 가방' : '가방, 양말, 모자'})</span></li>
       ${f.extra.map(e => `<li><span>챙기기</span><span class="sw none"></span><span><b>${esc(e.text)}</b> <span class="mut">${esc(e.why)}</span></span></li>`).join('')}</ul>
@@ -214,7 +260,7 @@
     const outs = days.map(s => L.outfit(s, { act: T.act, sens: P.sens, look: U.look })), pk = L.packing(outs), miss = L.dayDiff(T.from, T.to) + 1 - days.length;
     if (U.day >= days.length) U.day = 0;
     const f = outs[U.day], s = days[U.day], lo = Math.min(...days.map(x => x.tMin)), hi = Math.max(...days.map(x => x.tMax));
-    return `<section class="hero"><div><div class="c">${esc(U.place.name)} ${days.length}일</div><div class="t">${r0(lo)}° / ${r0(hi)}°</div><div class="f">${days.some(x => x.snow >= 0.5) ? '눈 오는 날이 있어요' : days.some(x => x.mm >= 1) ? '비 오는 날이 있어요' : '큰 눈비는 없어요'}</div></div>${figure(f.fig)}</section>
+    return `<section class="hero"><div><div class="c">${esc(U.place.name)} ${days.length}일</div><div class="t">${r0(lo)}° / ${r0(hi)}°</div><div class="f">${days.some(x => x.snow >= 0.5) ? '눈 오는 날이 있어요' : days.some(x => x.mm >= 1) ? '비 오는 날이 있어요' : '큰 눈비는 없어요'}</div></div></section>
       <section class="card"><h3>날짜별 날씨</h3>${days.map((x, i) => `<button class="row" data-day="${i}" aria-pressed="${i === U.day}"><span style="width:28px">${icon(x.kind, L.KIND_KO[x.kind])}</span><span style="flex:1">${i === U.day ? '<b>' : ''}${md(x.date)}(${dow(x.date)}) ${L.KIND_KO[x.kind]}${i === U.day ? '</b>' : ''}</span><span>${r0(x.tMin)}° / ${r0(x.tMax)}°</span></button>`).join('')}${miss > 0 ? `<p class="mut">나머지 ${miss}일은 아직 예보가 없어요.</p>` : ''}</section>
       ${wearCard(f, `${md(s.date)}(${dow(s.date)}) ${L.ACT[T.act].ko} 옷차림`, null, s)}
       <section class="card"><h3>짐 목록</h3>${pk.items.map(i => `<div class="row"><span><span class="mut">${i.slot}</span> ${esc(i.text)}</span><span class="mut">${i.days}일</span></div>`).join('')}${pk.extra.map(i => `<div class="row"><span><span class="mut">소품</span> ${esc(i.text)}</span><span class="mut">${i.days}일</span></div>`).join('')}<p class="mut">숫자는 그 옷이 맞는 날 수예요.</p></section>
@@ -273,9 +319,11 @@
   // ---------- 동작 ----------
   $('#place').onclick = placeDlg; $('#btnSet').onclick = setDlg; $('#btnLoc').onclick = here; $('#btnClo').onclick = () => { if (U.tab !== 'closet' || $('#main .pick')) closetDlg(); else scrollTo(0, 0); }; $('#tabLook').onclick = () => { U.tab = 'look'; render(); scrollTo(0, 0); };
   $('#main').addEventListener('click', e => {
-    const t = e.target.closest('[data-day],[data-act],[data-own],[data-a],[data-reg]'); if (!t || U.tab === 'closet') return;
+    const t = e.target.closest('[data-day],[data-act],[data-own],[data-a],[data-reg],[data-view],[data-ai]'); if (!t || U.tab === 'closet') return;
     if (t.dataset.day) { U.day = Number(t.dataset.day); U.look = 0; render(); }
     else if (t.dataset.act) { P.act = t.dataset.act; U.look = 0; save(); render(); }
+    else if (t.dataset.view) { P.view = t.dataset.view; A.err = ''; save(); render(); }
+    else if (t.dataset.ai) { if (t.dataset.ai === 'set') aiDlg(); else makeReal(); }
     else if (t.dataset.reg) { const [kind, color] = t.dataset.reg.split('|'), c = K.COLORS[color] ? color : '블랙'; itemDlg({ kind, color: c, hex: K.COLORS[c], thick: 0, isNew: true, kindSet: true }); }
     else if (t.dataset.own) { U.own = t.dataset.own === '1'; U.look = 0; render(); }
     else ({ closet: closetDlg, look: () => { U.look++; render(); }, trip: () => tripDlg(), here, place: placeDlg, retry: () => refresh() })[t.dataset.a]();
@@ -593,7 +641,7 @@
     async function press(k) {
       if (busy || !mode) return;
       if (k === 'cancel') { if (!get()) put({ on: false }); return enter(); }
-      if (k === 'forgot') { if (confirm('PIN은 찾을 수 없어요. 초기화하면 WearCast의 PIN, 설정, 내 옷장, Google Drive 연결이 모두 지워져요. Drive에 저장된 파일은 남아요. 다른 앱의 기록은 그대로예요. 초기화할까요?')) { localStorage.removeItem(PK); localStorage.removeItem(KEY); localStorage.removeItem(CK); localStorage.removeItem(CK + '.damaged'); localStorage.removeItem(DK); location.reload(); } return; }
+      if (k === 'forgot') { if (confirm('PIN은 찾을 수 없어요. 초기화하면 WearCast의 PIN, 설정, 내 옷장, Google Drive와 실사 연결이 모두 지워져요. Drive에 저장된 파일은 남아요. 다른 앱의 기록은 그대로예요. 초기화할까요?')) { localStorage.removeItem(PK); localStorage.removeItem(KEY); localStorage.removeItem(CK); localStorage.removeItem(CK + '.damaged'); localStorage.removeItem(DK); localStorage.removeItem(AK); V.wipe().then(() => location.reload()); } return; }
       if (k === 'del') { buf = buf.slice(0, -1); return draw(el.querySelector('.sub').textContent); }
       if (k !== 'ok') { if (buf.length >= max()) return; buf += k; draw(mode === 'check' ? 'PIN을 입력하세요.' : el.querySelector('.sub').textContent); if (!(mode === 'check' && buf.length === max())) return; }
       busy = true; try { await submit(); } finally { busy = false; }
