@@ -4,7 +4,7 @@
   'use strict';
   const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/', S = 512, N = 18;
   const MODEL = 'https://huggingface.co/Xenova/segformer_b0_clothes/resolve/main/onnx/model_quantized.onnx';
-  const PART = { 아우터: [4, 7], 상의: [4, 7], 하의: [5, 6], 신발: [9, 10], 소품: [1, 8, 16, 17] };
+  const PART = { 겉옷: [4, 7], 상의: [4, 7], 하의: [5, 6], 신발: [9, 10], 소품: [1, 8, 16, 17] };
   const GROUP = [[4, 7], [5, 6], [9, 10]];
   let sess = {}, lib = null;
   const script = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('seg_load')); }; document.head.appendChild(s); });

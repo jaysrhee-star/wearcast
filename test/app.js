@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 10', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 11', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -253,14 +253,20 @@
     P.act = r.act; U.look = 0; save(); render(); toast(`‘${L.ACT[r.act].ko}’에 맞춰 추천했어요`);
   });
   // ---------- 옷장 ----------
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   function closetDlg(sel) {
     D = null; if (!(sel instanceof Set)) sel = null; // sel: 지울 옷을 고르는 중이면 고른 id들
-    open('내 옷장', `${sel ? `<div class="pick"><b role="status">${sel.size ? `${sel.size}벌을 골랐어요` : '지울 옷을 눌러 고르세요'}</b><div class="chips"><button class="btn danger" data-dl ${sel.size ? '' : 'disabled'}>${sel.size ? `${sel.size}벌 ` : ''}지우기</button><button class="chip" data-all>${sel.size === closet.length ? '모두 해제' : '모두 고르기'}</button><button class="chip" data-cx>취소</button></div></div>` : `<button class="btn wide" data-add>옷 추가</button>`}<div class="clo">${closet.length ? K.SLOTS.map(sl => { const l = closet.filter(i => K.kindOf(i.kind).slot === sl).sort((a, b) => b.at - a.at); return l.length ? `<h3>${sl} ${l.length}</h3><div class="tiles">` + l.map(i => `<button class="tile" data-e="${i.id}" ${sel ? `aria-pressed="${sel.has(i.id)}"` : ''}>${pic(i)}<span class="sz">${i.size ? '사이즈 ' + esc(i.size) : '사이즈 없음'}</span><b>${esc(i.name || i.kind)}</b><span class="mut">${esc([i.color, i.brand].filter(Boolean).join(' · '))}</span></button>`).join('') + '</div>' : ''; }).join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
-      <div class="chips" style="margin-top:18px">${closet.length && !sel ? '<button class="chip" data-ds>옷 지우기</button>' : ''}${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>`, b => {
+    // 카테고리별로 묶고, 고른 카테고리가 비면 전체로
+    const cats = K.CATS.map(c => ({ name: c.name, l: closet.filter(i => K.catOf(i.kind) === c.name).sort((a, b) => b.at - a.at) })).filter(c => c.l.length); if (!cats.some(c => c.name === U.cat)) U.cat = '';
+    const seen = closet.filter(i => !U.cat || K.catOf(i.kind) === U.cat), full = sel && seen.every(i => sel.has(i.id));
+    open('내 옷장', `${sel ? `<div class="pick"><b role="status">${sel.size ? `${sel.size}벌을 골랐어요` : '지울 옷을 눌러 고르세요'}</b><div class="chips"><button class="btn danger" data-dl ${sel.size ? '' : 'disabled'}>${sel.size ? `${sel.size}벌 ` : ''}지우기</button><button class="chip" data-all>${full ? '모두 해제' : U.cat ? `${U.cat} 모두 고르기` : '모두 고르기'}</button><button class="chip" data-cx>취소</button></div></div>` : `<div class="tools"><button class="btn" data-add>옷 추가</button>${closet.length ? '<button class="btn sec" data-ds>옷 지우기</button>' : ''}</div>`}<div class="clo">${cats.length > 1 ? `<div class="cats" role="group" aria-label="카테고리">${[['', '전체', closet.length], ...cats.map(c => [c.name, c.name, c.l.length])].map(([v, t, n]) => `<button class="chip" data-ct="${v}" aria-pressed="${v === U.cat}">${t} ${n}</button>`).join('')}</div>` : ''}${closet.length ? cats.filter(c => !U.cat || c.name === U.cat).map(c => `<h3>${c.name} ${c.l.length}</h3><div class="tiles">` + c.l.map(i => `<button class="tile" data-e="${i.id}" ${sel ? `aria-pressed="${sel.has(i.id)}"` : ''}>${pic(i)}<span class="sz">${i.size ? '사이즈 ' + esc(i.size) : '사이즈 없음'}</span><span class="mk${i.brand ? '' : ' mut'}">${esc(i.brand || '메이커 없음')}</span><b>${esc(i.name || i.kind)}</b><span class="mut">${esc(i.color)}</span>${i.bought ? `<span class="mut">${i.bought.replace(/-/g, '.')} 구매</span>` : ''}</button>`).join('') + '</div>').join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
+      <div class="chips" style="margin-top:18px">${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>`, b => {
+      $('#dlg').scrollTop = 0;
+      b.querySelectorAll('[data-ct]').forEach(x => { x.onclick = () => { const l = b.querySelector('.cats').scrollLeft; U.cat = x.dataset.ct; closetDlg(sel); const c = $('#dlgB .cats'); if (c) c.scrollLeft = l; }; });
       if (sel) {
         const again = n => { const y = $('#dlg').scrollTop; closetDlg(n); $('#dlg').scrollTop = y; };
         b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => { const n = new Set(sel); if (!n.delete(x.dataset.e)) n.add(x.dataset.e); again(n); }; });
-        b.querySelector('[data-all]').onclick = () => again(new Set(sel.size === closet.length ? [] : closet.map(i => i.id))); b.querySelector('[data-cx]').onclick = () => closetDlg();
+        b.querySelector('[data-all]').onclick = () => { const n = new Set(sel); seen.forEach(i => full ? n.delete(i.id) : n.add(i.id)); again(n); }; b.querySelector('[data-cx]').onclick = () => closetDlg();
         b.querySelector('[data-dl]').onclick = () => { const n = sel.size, all = n === closet.length; if (n && confirm(`${all ? `옷장의 옷 ${n}벌을 모두` : `고른 옷 ${n}벌을`} 지울까요? 지우면 되돌릴 수 없어요.`) && saveCloset(closet.filter(i => !sel.has(i.id)))) { U.look = 0; closetDlg(); render(); toast(`옷 ${n}벌을 지웠어요`); } };
       } else b.querySelector('[data-add]').onclick = () => itemDlg({ kind: '맨투맨·후드', color: '블랙', hex: K.COLORS.블랙, thick: 0, isNew: true });
       if (!sel) b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => itemDlg(Object.assign({}, closet.find(i => i.id === x.dataset.e))); });
@@ -275,7 +281,7 @@
     if (navigator.canShare && navigator.canShare({ files: [file] })) try { return await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
-  const FLD = [['name', '이름 (선택)', '예: 회사용 니트'], ['size', '사이즈', '예: 100 (L), 32, 270'], ['brand', '브랜드', ''], ['material', '소재', '예: 면 80%, 폴리에스터 20%'], ['code', '품번', ''], ['care', '세탁', '예: 드라이클리닝']];
+  const FLD = [['name', '이름 (선택)', '예: 회사용 니트'], ['size', '사이즈', '예: 100 (L), 32, 270'], ['brand', '메이커', '예: 언더아머'], ['material', '소재', '예: 면 80%, 폴리에스터 20%'], ['code', '품번', ''], ['care', '세탁', '예: 드라이클리닝']];
   function itemDlg(d) {
     D = d; const mine = D;
     open(D.isNew ? '옷 추가' : '옷 수정', `<div class="shot"><button class="btn" data-lab>라벨 찍기<br><small>여러 장 가능</small></button><button class="btn sec" data-gar>옷 사진 찍기<br><small>색상 찾기</small></button></div><input type="file" accept="image/*" multiple data-lf hidden><input type="file" accept="image/*" data-gf hidden>
@@ -283,6 +289,7 @@
       <label class="f">종류<select name="kind">${K.SLOTS.map(sl => `<optgroup label="${sl}">${K.KIND.filter(k => k.slot === sl).map(k => `<option>${k.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <div class="f" style="margin-top:12px;font-size:14px;color:var(--mut)">색상 <b data-cn style="color:var(--ink)"></b><div class="cols">${Object.entries(K.COLORS).map(([n, h]) => `<button type="button" data-c="${n}" aria-label="${n}" title="${n}"><i style="background:${h}"></i></button>`).join('')}</div></div>
       ${FLD.map(([k, t, ph]) => `<label class="f">${t}<input name="${k}" placeholder="${ph}" autocomplete="off"></label>`).join('')}
+      <label class="f">구매 날짜 (선택)<input type="date" name="bought" max="${today()}" autocomplete="off"></label>
       <label class="f">두께<select name="thick"><option value="-1">얇은 편</option><option value="0">보통</option><option value="1">두꺼운 편</option></select></label>
       <label class="f">메모<textarea name="note" placeholder="예: 살짝 큼, 검정 바지와 잘 어울림"></textarea></label><div data-ph style="margin-top:12px"></div>
       <button class="btn wide" data-save style="margin-top:16px">저장</button><button class="btn sec wide" data-back style="margin-top:8px">옷장으로</button>${D.isNew ? '' : '<button class="btn sec wide del" data-del style="margin-top:8px">이 옷 지우기</button>'}`, b => {
@@ -293,7 +300,7 @@
       const openLab = async x => { x.pv = await window.WearOCR.toCanvas(x.f, 900, x.turn); const k = 120 / Math.max(x.pv.width, x.pv.height), c = document.createElement('canvas'); c.width = Math.max(1, x.pv.width * k); c.height = Math.max(1, x.pv.height * k); c.getContext('2d').drawImage(x.pv, 0, 0, c.width, c.height); x.th = c.toDataURL('image/jpeg', .7); };
       const fill = () => {
         if (!live()) return;
-        ['kind', 'thick', 'note'].concat(FLD.map(x => x[0])).forEach(k => { q(`[name=${k}]`).value = mine[k] == null ? '' : mine[k]; });
+        ['kind', 'thick', 'note', 'bought'].concat(FLD.map(x => x[0])).forEach(k => { q(`[name=${k}]`).value = mine[k] == null ? '' : mine[k]; });
         q('[data-cn]').textContent = mine.color; b.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === mine.color));
         q('[data-ph]').innerHTML = mine.photo || mine.img ? `<img src="${esc(mine.photo || mine.img)}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><small class="sz" data-sz>${mine.size ? '사이즈 ' + esc(mine.size) : '사이즈 없음'}</small><div class="chips">${mine.photo ? `<button class="chip" data-cut ${mine.busy ? 'disabled' : ''}>${mine.cut && mine.orig ? '원래 사진으로' : '옷만 남기기'}</button>` : ''}<button class="chip" data-np ${mine.busy ? 'disabled' : ''}>사진 빼기</button></div><p class="stat" data-pm role="status">${esc(mine.pmsg || '')}</p>` : '';
         const np = q('[data-np]'); if (np) np.onclick = () => { mine.photo = mine.img = mine.pmsg = ''; mine.orig = null; mine.cut = false; fill(); };
@@ -430,7 +437,7 @@
           // 직접 입력한 값은 지키고, 이전에 라벨에서 읽은 값만 새 값으로 바꿈
           mine.auto = mine.auto || {};
           const set = (k, x, ko) => { if (!x) return; if (!mine[k] || mine.auto[k]) { mine[k] = x; mine.auto[k] = true; got.push(ko); } };
-          set('size', v.size, '사이즈'); set('material', v.material, '소재'); set('brand', v.brand, '브랜드'); set('code', v.code, '품번'); set('care', v.care, '세탁');
+          set('size', v.size, '사이즈'); set('material', v.material, '소재'); set('brand', v.brand, '메이커'); set('code', v.code, '품번'); set('care', v.care, '세탁');
           if (v.color && !mine.colorSet) { mine.color = v.color; mine.hex = K.COLORS[v.color]; got.push('색상'); }
           if (v.kind && !mine.kindSet && mine.isNew) { mine.kind = v.kind; got.push('종류'); }
           setTimeout(findImg, 50);
@@ -454,12 +461,13 @@
       b.querySelectorAll('[data-c]').forEach(x => { x.onclick = () => { mine.color = x.dataset.c; mine.hex = K.COLORS[mine.color]; mine.colorSet = true; fill(); }; });
       q('[data-back]').onclick = closetDlg;
       q('[data-save]').onclick = () => {
+        const by = q('[name=bought]'); if (by.validity.badInput || (mine.bought && (!K.dateOf(mine.bought) || mine.bought > today()))) { by.scrollIntoView({ block: 'center' }); return toast('구매 날짜를 확인해 주세요. 오늘보다 뒤이거나 없는 날짜예요'); }
         // 대표이미지를 아직 안 고른 채 저장하면 한 번만 알려 줌 (다시 누르면 이미지 없이 저장)
         const F = f0(); if (!mine.photo && !mine.img && !mine.asked && !F.bad && K.imagePlans(mine).length) {
           mine.asked = true; if (!F.st) findImg(); q('[data-imgs]').scrollIntoView({ block: 'start' });
           return toast(F.list.length && !F.busy ? '내 옷과 같은 색 사진을 골라 주세요. 그냥 저장하려면 저장을 다시 누르세요' : '대표이미지를 찾는 중이에요. 그냥 저장하려면 저장을 다시 누르세요');
         }
-        const it = K.clean(Object.assign({}, mine, { at: Date.now() })); if (saveCloset(closet.filter(i => i.id !== it.id).concat(it))) { U.look = 0; U.own = true; closetDlg(); render(); toast('옷장에 저장했어요'); } };
+        const it = K.clean(Object.assign({}, mine, { at: Date.now() })); if (saveCloset(closet.filter(i => i.id !== it.id).concat(it))) { U.look = 0; U.own = true; if (U.cat && K.catOf(it.kind) !== U.cat) U.cat = ''; closetDlg(); render(); toast('옷장에 저장했어요'); } };
       const dl = q('[data-del]'); if (dl) dl.onclick = () => { if (confirm('이 옷을 옷장에서 지울까요?') && saveCloset(closet.filter(i => i.id !== mine.id))) { U.look = 0; closetDlg(); render(); toast('지웠어요'); } };
       fill();
     });

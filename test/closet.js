@@ -14,6 +14,13 @@
     ['소품', '목도리', 6, 8, 'casual smart formal'], ['소품', '모자', 0, 8, 'casual sport outdoor'], ['소품', '장갑', 6, 8, 'casual smart formal outdoor sport'], ['소품', '가방', 0, 8, 'casual smart formal'], ['소품', '벨트', 0, 8, 'casual smart formal'], ['소품', '넥타이', 0, 8, 'formal'], ['소품', '기타 소품', 0, 8, 'casual smart']
   ].map(k => ({ slot: k[0], name: k[1], from: k[2], to: k[3], styles: k[4].split(' ') }));
   const kindOf = n => KIND.find(k => k.name === n);
+  // 옷장 목록에서 보는 큰 묶음 (보이는 순서대로)
+  const CATS = [['패딩', '롱패딩 숏패딩 경량_패딩'], ['코트', '코트 트렌치코트'], ['재킷·점퍼', '재킷·블레이저 정장_재킷 점퍼·야상 바람막이'], ['가디건', '가디건'],
+    ['민소매', '민소매'], ['반팔티', '반팔_티셔츠 기능성_반팔'], ['긴팔티', '긴팔_티셔츠 기능성_긴팔'], ['셔츠', '반팔_셔츠 셔츠·블라우스'], ['맨투맨·후드', '맨투맨·후드 플리스'], ['니트', '얇은_니트 두꺼운_니트'],
+    ['반바지', '반바지'], ['긴바지', '얇은_바지 면바지 청바지 슬랙스 정장_바지 기모_바지 운동_바지 등산_바지'], ['치마', '치마'], ['신발', KIND.filter(k => k.slot === '신발').map(k => k.name.replace(/ /g, '_')).join(' ')], ['소품', KIND.filter(k => k.slot === '소품').map(k => k.name.replace(/ /g, '_')).join(' ')]].map(([name, k]) => ({ name, kinds: k.split(' ').map(x => x.replace(/_/g, ' ')) }));
+  const catOf = n => (CATS.find(c => c.kinds.includes(n)) || { name: '기타' }).name;
+  /** 구매 날짜 'YYYY-MM-DD'. 없는 날짜면 '' */
+  const dateOf = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); if (!m || +m[1] < 1950) return ''; const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3])); return d.toISOString().slice(0, 10) === m[0] ? m[0] : ''; };
 
   // ---------- 색 ----------
   const COLORS = Object.assign({}, L.C, { 레드: '#b8232f', 핑크: '#e6a7b4', 옐로우: '#ecd06a', 그린: '#2f7a4b', 퍼플: '#6a4a8c' });
@@ -166,7 +173,7 @@
   function clean(x) {
     if (!x || typeof x !== 'object') return null; const k = kindOf(x.kind); if (!k) return null;
     return { id: str(x.id, 40).replace(/[^\w-]/g, '') || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: k.name, name: str(x.name, 40), size: str(x.size, 30), color: COLORS[x.color] ? x.color : '블랙', hex: /^#[0-9a-f]{6}$/i.test(x.hex) ? x.hex.toLowerCase() : COLORS[x.color] || COLORS.블랙,
-      thick: [-1, 0, 1].includes(Number(x.thick)) ? Number(x.thick) : 0, brand: str(x.brand, 30), material: str(x.material, 160), code: str(x.code, 30), care: str(x.care, 60), note: str(x.note, 200), img: okImg(x.img), cut: !!x.cut, photo: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo) && x.photo.length < 120000 ? x.photo : '', at: Number(x.at) || Date.now() };
+      thick: [-1, 0, 1].includes(Number(x.thick)) ? Number(x.thick) : 0, brand: str(x.brand, 30), material: str(x.material, 160), code: str(x.code, 30), care: str(x.care, 60), note: str(x.note, 200), bought: dateOf(x.bought), img: okImg(x.img), cut: !!x.cut, photo: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo) && x.photo.length < 120000 ? x.photo : '', at: Number(x.at) || Date.now() };
   }
   function merge(a, b) { const m = new Map(a.map(x => [x.id, x])); b.map(clean).filter(Boolean).forEach(x => { const c = m.get(x.id); if (!c || x.at >= c.at) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -211,6 +218,6 @@
     if (t) { g.cTop = t.hex; if (t.own) g.shortTop = /반팔|민소매/.test(t.own.kind); } if (b) { g.cBottom = b.hex; if (b.own) g.shortBottom = b.own.kind === '반바지'; } if (s) { g.cShoes = s.hex; if (s.own) g.boots = /부츠/.test(s.own.kind); } if (e) g.cPoint = e.hex;
     return g;
   }
-  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
+  const api = { SLOTS, KIND, kindOf, CATS, catOf, dateOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
   root.WearCloset = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
