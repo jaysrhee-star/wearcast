@@ -124,7 +124,7 @@
   const C3 = '001 100 002 003 004 005 009 010 011 012 013 014 016 019 020 025 034 035 036 040 041 044 048 053 057 069 090 101 102 103 104 105 107 110 111 112 200 201 202 211 221 236 237 243 250 257 271 278 279 289 290 291 294 299 300 302 304 310 311 314 315 323 324 330 338 340 347 348 349 357 361 366 368 369 370 381 382 390 391 392 400 401 402 404 406 408 410 411 412 413 414 425 426 430 431 432 433 434 435 437 438 449 452 453 456 464 465 466 467 468 469 470 474 476 477 478 481 484 486 494 499 500 501 509 511 521 535 538 540 554 570 572 587 597 598 600 601 602 603 604 605 607 610 611 613 616 619 625 626 628 633 640 647 652 653 659 664 676 683 689 690 691 695 696 697 698 700 709 711 712 730 731 739 743 750 767 773 781 787 800 808 810 814 824 842 847 848 850 860 870 889 919 993'.split(' ');
   const C2 = Array.from({ length: 80 }, (_, i) => String(i).padStart(2, '0'));
   // 자주 쓰는 색 번호만 먼저 확인하고 나머지는 '다른 색 더 찾기'로 (한꺼번에 많이 조회하면 이미지 서버가 막음)
-  const H3 = '001 100 002 003 004 005 010 011 012 014 016 019 025 035 036 040 044 090 101 110 112 200 289 294 300 330 338 349 357 390 400 408 410 432 464 465 500 600 610 625'.split(' '), R3 = C3.filter(c => !H3.includes(c));
+  const H3 = '001 100 002 003 004 005 010 011 012 014 016 019 025 035 036 040 044 090 101 110 112 200 289 294 300 330 338 349 357 390 400 408 410 426 432 464 465 500 600 610 625'.split(' '), R3 = C3.filter(c => !H3.includes(c));
   const UQ = 'https://image.uniqlo.com/', S7 = '.scene7.com/is/image/', UA = `https://underarmour${S7}Underarmour/`;
   // u: 있는지 확인할 주소(앞에서부터), flat: 같은 색의 옷만 나온 사진, ok: 서버가 응답하는지 볼 때 쓰는 확실한 주소
   const uq = (br, id) => c => { const p = r => `${UQ}${br}/ST3/${r}/imagesgoods/${id}/item/goods_${c}_${id}.jpg?width=300`; return { c, u: br === 'UQ' ? [`${UQ}UQ/ST3/kr/imagesgoods/${id}/item/krgoods_${c}_${id}_3x4.jpg?width=300`, p('AsianCommon')] : [p('AsianCommon')], flat: br === 'UQ' ? [p('AsianCommon'), p('WesternCommon')] : [] }; };
@@ -150,16 +150,17 @@
   /** 라벨 글자에서 메이커별 제품번호 */
   function styleNo(raw, brand) {
     const t = String(raw || '').replace(/[–—−~]/g, '-').replace(/\b(RN|CA|TEL|전화)\s?[#:.]?\s?[\d-]+/gi, ' ');
-    const P = { 언더아머: /\b([136]\d{6})(?:\s?-\s?(\d{3}))?\b/, 컬럼비아: /\b([12]\d{6})(?:\s?-\s?(\d{3}))?\b/, 아식스: /\b(\d{4}[A-Z]\d{3})(?:\s?[-.]\s?(\d{3}))?\b/i, 리바이스: /\b(\d{3,5})\s?-\s?(\d{4})\b/, 뉴발란스: /\b([A-Z]{1,4}\d{4,5}[A-Z]{1,4}\d?)\b/ };
+    const P = { 언더아머: /\b([136]\d{6})(?:[ \t]?[-. \t][ \t]?(\d{3})(?![\d%]|\s?%))?(?!\d)/, 컬럼비아: /\b([12]\d{6})(?:[ \t]?[-. \t][ \t]?(\d{3})(?![\d%]|\s?%))?(?!\d)/, 아식스: /\b(\d{4}[A-Z]\d{3})(?:\s?[-.]\s?(\d{3}))?\b/i, 리바이스: /\b(\d{3,5})\s?-\s?(\d{4})\b/, 뉴발란스: /\b([A-Z]{1,4}\d{4,5}[A-Z]{1,4}\d?)\b/ };
     const go = re => { const m = t.match(re); return m ? m[1] + (m[2] ? '-' + m[2] : '') : ''; };
     if (P[brand]) return go(P[brand]);
     if (brand) return go(/\b([A-Z]{2}\d{4})(?:\s?-\s?(\d{3}))?\b/) || go(/\b(\d{6})\s?-\s?(\d{2,3})\b/) || go(/\b(?!\d+\b)([A-Z]{1,5}\d[A-Z0-9]{4,12})\b/);
-    return go(/\b([136]\d{6})\s?-\s?(\d{3})\b/) || go(P.아식스) || go(/\b(1[23]\d{5})\b(?!-)/);
+    return go(/\b([136]\d{6})[ \t]?[-. \t][ \t]?(\d{3})(?![\d%]|\s?%)/) || go(P.아식스) || go(/\b(1[23]\d{5})\b(?!-)/);
   }
   /** 찾기 링크. 유니클로 상품번호(6자리)면 공식몰, 그 밖은 일반 검색 */
   function searchLinks(x) {
     const code = String(x.code || '').trim(), brand = String(x.brand || '').trim(), n = (code.match(/^(?:\d{2,3}-)?(\d{6})(?:\D|$)/) || [])[1], out = [], e = encodeURIComponent;
     const uq = n && (!brand || /유니클로|uniqlo/i.test(brand)); if (uq) out.push({ id: 'uniqlo', label: '유니클로에서 찾기', url: 'https://www.uniqlo.com/kr/ko/search?q=' + n });
+    const ua = /언더아머|under\s?armou?r/i.test(brand) && (code.match(/^\d{7}/) || [])[0]; if (ua) out.push({ id: 'ua', label: '언더아머 공식몰', url: 'https://www.underarmour.co.kr/ko-kr/search/?q=' + ua });
     if (code) { const q = [brand || (uq ? '유니클로' : ''), n || code].filter(Boolean).join(' '); out.push({ id: 'naver', label: '네이버', url: 'https://search.naver.com/search.naver?query=' + e(q) }, { id: 'google', label: '구글', url: 'https://www.google.com/search?q=' + e(q) }); }
     return out;
   }

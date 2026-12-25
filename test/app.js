@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 11', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 12', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -161,7 +161,7 @@
       <ul class="wear">${c.items.map(i => i.missing ? `<li><span>${i.slot}</span><span class="sw" style="background:${i.hex}"></span><span class="mut">맞는 옷이 없어요. 추천: ${i.color} ${esc(i.text)}</span></li>` : `<li><span>${i.slot}</span>${pic(i.own)}<span><b>${i.color}</b> ${esc(i.text)} <span class="mut">${esc([i.own.size, i.own.brand].filter(Boolean).join(' · '))}</span></span></li>`).join('')}
       ${c.extra.map(i => `<li><span>소품</span>${pic(i)}<span><b>${i.color}</b> ${esc(i.name || i.kind)}</span></li>`).join('')}
       ${f.extra.filter(e => !c.extra.some(x => e.text.indexOf(x.kind) >= 0)).map(e => `<li><span>챙기기</span><span class="sw none"></span><span><b>${esc(e.text)}</b> <span class="mut">${esc(e.why)}</span></span></li>`).join('')}</ul>
-      <p class="mut" style="margin-top:8px">${esc(c.why)}</p>${f.tips.length ? `<ul class="tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${miss.length ? '<button class="btn sec wide" data-a="closet" style="margin-top:12px">옷장에 옷 추가</button>' : ''}</section>`;
+      <p class="mut" style="margin-top:8px">${esc(c.why)}</p>${f.tips.length ? `<ul class="tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${miss.length ? '<button class="btn sec wide" data-a="closet" style="margin-top:12px">내 옷장</button>' : ''}</section>`;
   }
   function wearCard(f, title, c) {
     if (c) return ownCard(f, title, c);
