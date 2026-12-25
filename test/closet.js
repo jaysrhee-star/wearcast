@@ -108,19 +108,26 @@
   // ---------- 대표이미지 자동 찾기: 번호로 공식 이미지 주소가 정해지는 메이커 ----------
   const C3 = '001 100 002 003 004 005 009 010 011 012 013 014 016 019 020 025 034 035 036 040 041 044 048 053 057 069 090 101 102 103 104 105 107 110 111 112 200 201 202 211 221 236 237 243 250 257 271 278 279 289 290 291 294 299 300 302 304 310 311 314 315 323 324 330 338 340 347 348 349 357 361 366 368 369 370 381 382 390 391 392 400 401 402 404 406 408 410 411 412 413 414 425 426 430 431 432 433 434 435 437 438 449 452 453 456 464 465 466 467 468 469 470 474 476 477 478 481 484 486 494 499 500 501 509 511 521 535 538 540 554 570 572 587 597 598 600 601 602 603 604 605 607 610 611 613 616 619 625 626 628 633 640 647 652 653 659 664 676 683 689 690 691 695 696 697 698 700 709 711 712 730 731 739 743 750 767 773 781 787 800 808 810 814 824 842 847 848 850 860 870 889 919 993'.split(' ');
   const C2 = Array.from({ length: 80 }, (_, i) => String(i).padStart(2, '0'));
+  // 자주 쓰는 색 번호만 먼저 확인하고 나머지는 '다른 색 더 찾기'로 (한꺼번에 많이 조회하면 이미지 서버가 막음)
+  const H3 = '001 100 002 003 004 005 010 011 012 014 016 019 025 035 036 040 044 090 101 110 112 200 289 294 300 330 338 349 357 390 400 408 410 432 464 465 500 600 610 625'.split(' '), R3 = C3.filter(c => !H3.includes(c));
+  const UQ = 'https://image.uniqlo.com/', S7 = '.scene7.com/is/image/', UA = `https://underarmour${S7}Underarmour/`;
+  // u: 있는지 확인할 주소(앞에서부터), flat: 같은 색의 옷만 나온 사진, ok: 서버가 응답하는지 볼 때 쓰는 확실한 주소
+  const uq = (br, id) => c => { const p = r => `${UQ}${br}/ST3/${r}/imagesgoods/${id}/item/goods_${c}_${id}.jpg?width=300`; return { c, u: br === 'UQ' ? [`${UQ}UQ/ST3/kr/imagesgoods/${id}/item/krgoods_${c}_${id}_3x4.jpg?width=300`, p('AsianCommon')] : [p('AsianCommon')], flat: br === 'UQ' ? [p('AsianCommon'), p('WesternCommon')] : [] }; };
   const FIND = [
-    { brand: '유니클로', re: /^(?:\d{2,3}-)?([1-5]\d{5})(?:\D.*)?$/, urls: m => C2.map(c => ({ c, u: [`https://image.uniqlo.com/UQ/ST3/kr/imagesgoods/${m[1]}/item/krgoods_${c}_${m[1]}_3x4.jpg?width=300`, `https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/${m[1]}/item/goods_${c}_${m[1]}.jpg?width=300`] })) },
-    { brand: '지유(GU)', re: /^(?:\d{2,3}-)?([1-5]\d{5})(?:\D.*)?$/, urls: m => C2.map(c => ({ c, u: [`https://image.uniqlo.com/GU/ST3/AsianCommon/imagesgoods/${m[1]}/item/goods_${c}_${m[1]}.jpg?width=300`] })) },
-    { brand: '언더아머', re: /^([1-9]\d{6})(?:[-\s.]?(\d{3}))?$/, urls: m => (m[2] ? [m[2]] : C3).map(c => { const p = `${m[1]}-${c}`, b = 'https://underarmour.scene7.com/is/image/Underarmour/'; return { c, u: (/^[36]/.test(m[1]) ? [p + '_DEFAULT', `V5-${p}_FC`] : [`V5-${p}_FC`, `PS${p}_HF`, p + '_DEFAULT']).map(x => b + x + '?wid=400') }; }) },
-    { brand: '컬럼비아', re: /^([12]\d{6})(?:[-_\s.]?(\d{3}))?$/, urls: m => (m[2] ? [m[2]] : C3).map(c => ({ c, u: [`https://columbia.scene7.com/is/image/ColumbiaSportswear2/${m[1]}_${c}_f?wid=400`] })) },
-    { brand: '아식스', re: /^(\d{4}[A-Z]\d{3})(?:[-_\s.]?(\d{3}))?$/i, urls: m => (m[2] ? [m[2]] : C3).map(c => ({ c, u: ['SR_RT', 'SM_FT'].map(x => `https://images.asics.com/is/image/asics/${m[1].toUpperCase()}_${c}_${x}_GLB?wid=400`) })) },
-    { brand: '리바이스', re: /^0{0,2}(\d{3,5})-(\d{4})$/, urls: m => [{ c: m[2], u: [`https://lsco.scene7.com/is/image/lsco/${m[1].padStart(5, '0')}${m[2]}-front-pdp?wid=400`] }] },
-    { brand: '뉴발란스', re: /^([A-Z]{1,4}\d{3,5}[A-Z0-9]{1,4})$/i, urls: m => [{ c: '', u: [`https://nb.scene7.com/is/image/NB/${m[1].toLowerCase()}_nb_02_i?wid=400`, `https://nb.scene7.com/is/image/NB/${m[1].toLowerCase()}_nb_70_i?wid=400`] }] }];
+    { brand: '유니클로', re: /^(?:\d{2,3}-)?([1-5]\d{5})(?:\D.*)?$/, ok: `${UQ}UQ/ST3/kr/imagesgoods/465185/item/krgoods_69_465185_3x4.jpg?width=300`, one: m => uq('UQ', m[1]), cs: () => [C2, []] },
+    { brand: '지유(GU)', re: /^(?:\d{2,3}-)?([1-5]\d{5})(?:\D.*)?$/, ok: `${UQ}GU/ST3/AsianCommon/imagesgoods/350000/item/goods_09_350000.jpg?width=300`, one: m => uq('GU', m[1]), cs: () => [C2, []] },
+    { brand: '언더아머', re: /^([1-9]\d{6})(?:[-\s.]?(\d{3}))?$/, ok: `${UA}V5-1326799-001_FC?wid=400`, one: m => c => { const p = `${m[1]}-${c}`, a = /^[36]/.test(m[1]) ? [p + '_DEFAULT', `V5-${p}_FC`] : [`V5-${p}_FC`, `PS${p}_HF`]; return { c, u: a.map(x => `${UA}${x}?wid=400`), flat: /^[36]/.test(m[1]) ? [] : [`${UA}PS${p}_HF?wid=400`] }; } },
+    { brand: '컬럼비아', re: /^([12]\d{6})(?:[-_\s.]?(\d{3}))?$/, ok: `https://columbia${S7}ColumbiaSportswear2/1556532_010_f?wid=400`, one: m => c => ({ c, u: [`https://columbia${S7}ColumbiaSportswear2/${m[1]}_${c}_f?wid=400`] }) },
+    { brand: '아식스', re: /^(\d{4}[A-Z]\d{3})(?:[-_\s.]?(\d{3}))?$/i, ok: 'https://images.asics.com/is/image/asics/1011B547_001_SR_RT_GLB?wid=400', one: m => c => ({ c, u: ['SR_RT', 'SM_FT'].map(x => `https://images.asics.com/is/image/asics/${m[1].toUpperCase()}_${c}_${x}_GLB?wid=400`) }) },
+    { brand: '리바이스', re: /^0{0,2}(\d{3,5})-(\d{4})$/, ok: `https://lsco${S7}lsco/005010114-front-pdp?wid=400`, one: m => c => { const p = `https://lsco${S7}lsco/${m[1].padStart(5, '0')}${c}-front-pdp`; return { c, u: [`${p}?wid=400`], flat: [`${p}-ld?wid=400`] }; } },
+    { brand: '뉴발란스', re: /^([A-Z]{1,4}\d{3,5}[A-Z0-9]{1,4})$/i, ok: `https://nb${S7}NB/mr530sg_nb_02_i?wid=400`, one: m => () => ({ c: '', u: ['02', '70'].map(x => `https://nb${S7}NB/${m[1].toLowerCase()}_nb_${x}_i?wid=400`) }), cs: () => [[''], []] }];
+  /** 모델이 입고 있는 사진 주소인지 */
+  const onModel = u => /\/V5-[^/]*_FC\?|\/krgoods_|ColumbiaSportswear2\/[^/]*_f\?|-front-pdp\?|_SM_FT_/.test(u);
   const AUTO = FIND.map(f => f.brand);
   /** 이 번호로 확인해 볼 메이커들. 메이커를 알면 그곳만, 모르면 번호 모양이 맞는 곳 모두 */
   function imagePlans(x) {
     const code = String(x.code || '').trim().replace(/[–—]/g, '-'), b = brandOf(x.brand) || String(x.brand || '').trim();
-    return FIND.filter(f => (!b || f.brand === b) && f.re.test(code)).map(f => ({ brand: f.brand, tries: f.urls(code.match(f.re)) }));
+    return FIND.filter(f => (!b || f.brand === b) && f.re.test(code)).map(f => { const m = code.match(f.re), [h, r] = f.cs ? f.cs(m) : m[2] ? [[m[2]], []] : [H3, R3], one = f.one(m); return { brand: f.brand, ok: f.ok, tries: h.map(one), more: r.map(one) }; });
   }
   const okImg = u => /^https:\/\/(image\.uniqlo\.com|underarmour\.scene7\.com|columbia\.scene7\.com|images\.asics\.com|lsco\.scene7\.com|nb\.scene7\.com)\/[\w\-./?=&]+$/.test(u) ? u : '';
   /** 유니클로 색 번호 → 대략적인 색 이름 */
@@ -151,7 +158,7 @@
   function clean(x) {
     if (!x || typeof x !== 'object') return null; const k = kindOf(x.kind); if (!k) return null;
     return { id: str(x.id, 40).replace(/[^\w-]/g, '') || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: k.name, name: str(x.name, 40), size: str(x.size, 30), color: COLORS[x.color] ? x.color : '블랙', hex: /^#[0-9a-f]{6}$/i.test(x.hex) ? x.hex.toLowerCase() : COLORS[x.color] || COLORS.블랙,
-      thick: [-1, 0, 1].includes(Number(x.thick)) ? Number(x.thick) : 0, brand: str(x.brand, 30), material: str(x.material, 160), code: str(x.code, 30), care: str(x.care, 60), note: str(x.note, 200), img: okImg(x.img), photo: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo) && x.photo.length < 120000 ? x.photo : '', at: Number(x.at) || Date.now() };
+      thick: [-1, 0, 1].includes(Number(x.thick)) ? Number(x.thick) : 0, brand: str(x.brand, 30), material: str(x.material, 160), code: str(x.code, 30), care: str(x.care, 60), note: str(x.note, 200), img: okImg(x.img), cut: !!x.cut, photo: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo) && x.photo.length < 120000 ? x.photo : '', at: Number(x.at) || Date.now() };
   }
   function merge(a, b) { const m = new Map(a.map(x => [x.id, x])); b.map(clean).filter(Boolean).forEach(x => { const c = m.get(x.id); if (!c || x.at >= c.at) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -196,6 +203,6 @@
     if (t) { g.cTop = t.hex; if (t.own) g.shortTop = /반팔|민소매/.test(t.own.kind); } if (b) { g.cBottom = b.hex; if (b.own) g.shortBottom = b.own.kind === '반바지'; } if (s) { g.cShoes = s.hex; if (s.own) g.boots = /부츠/.test(s.own.kind); } if (e) g.cPoint = e.hex;
     return g;
   }
-  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, productNo, styleNo, brandOf, imagePlans, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
+  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
   root.WearCloset = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

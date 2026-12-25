@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 7', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 8', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -153,7 +153,7 @@
   }
   const isOwn = () => U.own && closet.length > 0;
   function myCombo(f, s) { if (!isOwn()) return null; const l = K.combos(closet, f, s); if (!l.length) return null; const c = l[U.look % l.length]; c.n = l.length; return c; }
-  const pic = i => i.photo || i.img ? `<img class="th" src="${esc(i.photo || i.img)}" alt="" style="background:${i.hex}" onerror="this.removeAttribute('src')">` : `<span class="sw" style="background:${i.hex}"></span>`;
+  const pic = i => i.photo || i.img ? `<img class="th${i.img || i.cut ? ' fit' : ''}" src="${esc(i.photo || i.img)}" alt="" style="background:${i.img || i.cut ? '#fff' : i.hex}" onerror="this.removeAttribute('src')">` : `<span class="sw" style="background:${i.hex}"></span>`;
   const seg = () => closet.length ? `<div class="seg"><button data-own="1" aria-pressed="${U.own}">내 옷으로</button><button data-own="0" aria-pressed="${!U.own}">추천 코디</button></div>` : `<button class="btn sec wide" data-a="closet" style="margin-top:12px">내 옷 등록하고 코디 받기</button>`;
   function ownCard(f, title, c) {
     const miss = c.items.filter(i => i.missing);
@@ -285,8 +285,9 @@
         if (!live()) return;
         ['kind', 'thick', 'note'].concat(FLD.map(x => x[0])).forEach(k => { q(`[name=${k}]`).value = mine[k] == null ? '' : mine[k]; });
         q('[data-cn]').textContent = mine.color; b.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === mine.color));
-        q('[data-ph]').innerHTML = mine.photo || mine.img ? `<img src="${esc(mine.photo || mine.img)}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><small class="sz" data-sz>${mine.size ? '사이즈 ' + esc(mine.size) : '사이즈 없음'}</small><button class="chip" data-np style="margin-top:8px">사진 빼기</button>` : '';
-        const np = q('[data-np]'); if (np) np.onclick = () => { mine.photo = mine.img = ''; fill(); };
+        q('[data-ph]').innerHTML = mine.photo || mine.img ? `<img src="${esc(mine.photo || mine.img)}" alt="옷 사진" style="max-width:140px;border-radius:12px;display:block"><small class="sz" data-sz>${mine.size ? '사이즈 ' + esc(mine.size) : '사이즈 없음'}</small><div class="chips">${mine.photo ? `<button class="chip" data-cut ${mine.busy ? 'disabled' : ''}>${mine.cut && mine.orig ? '원래 사진으로' : '옷만 남기기'}</button>` : ''}<button class="chip" data-np ${mine.busy ? 'disabled' : ''}>사진 빼기</button></div><p class="stat" data-pm role="status">${esc(mine.pmsg || '')}</p>` : '';
+        const np = q('[data-np]'); if (np) np.onclick = () => { mine.photo = mine.img = mine.pmsg = ''; mine.orig = null; mine.cut = false; fill(); };
+        const cb = q('[data-cut]'); if (cb) cb.onclick = cutMine;
         const st = q('[data-st]'); st.textContent = mine.msg || ''; st.className = 'stat' + (mine.bad ? ' bad' : '');
         const box = q('[data-raw]');
         box.innerHTML = (mine.lab && !mine.busy && mine.pv ? `<div class="crop"><p><b>라벨 글자 부분을 손가락으로 네모나게 그려 주세요.</b></p><canvas data-cv role="img" aria-label="찍은 라벨 사진"></canvas><div class="chips"><button class="btn" data-read>${mine.crop ? '선택한 부분 읽기' : '전체 읽기'}</button><button class="chip" data-turn>사진 돌리기</button></div></div>` : '') + (mine.raw && !mine.busy ? `<details><summary>라벨에서 읽은 글자 보기</summary><pre>${esc(mine.raw)}</pre></details>` : '');
@@ -299,42 +300,81 @@
       function imgBox() {
         const box = live() && q('[data-imgs]'), F = f0(); if (!box) return;
         const sel = mine.photo || mine.img, plan = K.imagePlans(mine).length;
-        box.innerHTML = !mine.code && !F.st ? '' : `<div class="find"><b>대표이미지</b>${F.st ? `<p class="${F.bad ? 'bad' : ''}" role="status">${esc(F.st)}</p>` : ''}${F.list.length ? `<div class="thumbs">${F.list.map((x, i) => `<button type="button" data-im="${i}" aria-pressed="${x.u === F.pick}" aria-label="${esc(x.brand)} 색상 ${esc(x.c)}"><img src="${esc(x.u)}" alt=""></button>`).join('')}</div>` : ''}${mine.code && !F.busy ? `<div class="chips"><button type="button" class="${sel ? 'chip' : 'btn'}" data-fi>${F.st ? '다시 찾기' : '대표이미지 찾기'}</button></div>` : ''}</div>`;
-        box.querySelectorAll('[data-im]').forEach(x => { x.onclick = () => pickImg(F.list[x.dataset.im]); }); const fi = box.querySelector('[data-fi]'); if (fi) fi.onclick = findImg;
+        box.innerHTML = !mine.code && !F.st ? '' : `<div class="find"><b>대표이미지</b>${F.st ? `<p class="${F.bad ? 'bad' : ''}" role="status">${esc(F.st)}</p>` : ''}${F.list.length ? `<div class="thumbs">${F.list.map((x, i) => `<button type="button" data-im="${i}" aria-pressed="${x.u === F.pick}" aria-label="${esc(x.brand)} 색상 ${esc(x.c)}"><img src="${esc(x.u)}" alt=""></button>`).join('')}</div>` : ''}${mine.code && !F.busy && !mine.busy ? `<div class="chips"><button type="button" class="${sel ? 'chip' : 'btn'}" data-fi>${F.st ? '다시 찾기' : '대표이미지 찾기'}</button>${F.more ? '<button type="button" class="chip" data-mo>다른 색 더 찾기</button>' : ''}</div>` : ''}</div>`;
+        box.querySelectorAll('[data-im]').forEach(x => { x.onclick = () => { if (!mine.busy) pickImg(F.list[x.dataset.im]); }; }); const fi = box.querySelector('[data-fi]'); if (fi) fi.onclick = findImg; const mo = box.querySelector('[data-mo]'); if (mo) mo.onclick = moreImg;
       }
       const probe = u => new Promise(ok => { const i = new Image(), t = setTimeout(() => { i.src = ''; ok('late'); }, 12000); i.onload = () => { clearTimeout(t); ok(i.naturalWidth > 20 ? 'ok' : 'no'); }; i.onerror = () => { clearTimeout(t); ok('no'); }; i.src = u; });
+      // plan의 색들을 확인해 F.list에 모음. 모델 사진이면 같은 색의 옷만 나온 사진이 있는지도 봄
+      async function scan(p, tries, F, my, set) {
+        let late = 0;
+        for (let i = 0; i < tries.length; i += 16) {
+          set(`${p.brand} 공식 이미지를 찾는 중${tries.length > 16 ? ` ${Math.round(i / tries.length * 100)}%` : ''}`);
+          await Promise.all(tries.slice(i, i + 16).map(async t => {
+            for (const u of t.u) { const r = await probe(u); if (r === 'late') late++; if (r !== 'ok') continue;
+              let v = u; if (K.onModel(u)) for (const f of t.flat || []) if (await probe(f) === 'ok') { v = f; break; }
+              if (my === F.n) F.list.push({ u: v, c: t.c, brand: p.brand }); return; }
+          }));
+          if (my !== F.n) return late; imgBox();
+        }
+        return late;
+      }
+      const label = F => `${F.list[0].brand} 제품을 찾았어요. 내 옷과 같은 색을 눌러 주세요 (${F.list.length}가지).`;
       async function findImg() {
-        const F = f0(), my = ++F.n, set = (st, bad) => { F.st = st; F.bad = !!bad; imgBox(); }; F.list = []; F.pick = '';
+        const F = f0(), my = ++F.n, set = (st, bad) => { F.st = st; F.bad = !!bad; imgBox(); }; F.list = []; F.pick = ''; F.more = null;
         if (!mine.code) { F.busy = false; return set('제품번호를 찾지 못해서 대표이미지도 찾지 못했어요. 라벨에서 번호를 찾아 ‘품번’ 칸에 넣어 주세요.', true); }
         const plans = K.imagePlans(mine), b = String(mine.brand || '').trim();
         if (!plans.length) { F.busy = false; return set(b && !K.AUTO.includes(K.brandOf(b) || b) ? `찾지 못했어요. ${b}은(는) 번호만으로 자동 확인이 안 되는 메이커예요. 아래 검색에서 찾은 사진을 휴대폰에 저장한 뒤 ‘옷 사진 찍기’로 넣어 주세요.` : `찾지 못했어요. 번호 ${mine.code}의 모양이 맞지 않아요. 라벨과 같은지 확인해 주세요.`, true); }
-        F.busy = true; let late = 0;
-        for (const p of plans) {
-          for (let i = 0; i < p.tries.length; i += 40) {
-            set(`${p.brand} 공식 이미지를 찾는 중${p.tries.length > 40 ? ` ${Math.round(i / p.tries.length * 100)}%` : ''}`);
-            await Promise.all(p.tries.slice(i, i + 40).map(async t => { for (const u of t.u) { const r = await probe(u); if (r === 'late') late++; if (r === 'ok') { if (my === F.n) F.list.push({ u, c: t.c, brand: p.brand }); return; } } }));
-            if (my !== F.n) return; imgBox();
-          }
-          if (F.list.length) break; // 먼저 맞은 메이커로 판단
+        F.busy = true; let late = 0, hit = null;
+        for (const p of plans) { late += await scan(p, p.tries, F, my, set); if (my !== F.n) return; if (F.list.length) { hit = p; break; } } // 먼저 맞은 메이커로 판단
+        if (!F.list.length) {
+          // 못 찾은 것이 번호 때문인지, 서버가 막거나 인터넷이 끊긴 것인지 구분
+          const up = navigator.onLine ? await Promise.all(plans.map(p => probe(p.ok + '&cb=' + Date.now()))) : []; if (my !== F.n) return; F.busy = false;
+          if (!navigator.onLine || (late > 5 && !up.includes('ok'))) return set('인터넷 연결이 불안정해 확인하지 못했어요. 잠시 후 다시 찾아 주세요.', true);
+          const shut = plans.filter((p, i) => up[i] !== 'ok').map(p => p.brand);
+          if (shut.length) return set(`${shut.join(', ')} 이미지 서버가 지금 응답하지 않아 확인하지 못했어요. 번호가 틀린 것은 아닐 수 있으니 잠시 후 다시 찾아 주세요.`, true);
+          F.more = plans.find(p => p.more.length) || null;
+          return set(`찾지 못했어요. ${plans.map(p => p.brand).join(', ')} 공식 이미지에 ${mine.code} 번호가 없어요. 번호를 잘못 읽었거나 오래된 제품일 수 있어요.${F.more ? ' 드문 색이면 ‘다른 색 더 찾기’를 눌러 보세요.' : ''}`, true);
         }
-        F.busy = false; F.list.sort((x, y) => x.c.localeCompare(y.c));
-        if (!F.list.length) return set(!navigator.onLine || late > 5 ? '인터넷 연결이 불안정해 확인하지 못했어요. 잠시 후 다시 찾아 주세요.' : `찾지 못했어요. ${plans.map(p => p.brand).join(', ')} 공식 이미지에 ${mine.code} 번호가 없어요. 번호를 잘못 읽었거나 오래된 제품일 수 있어요.`, true);
+        F.busy = false; F.more = hit.more.length ? hit : null; F.list.sort((x, y) => x.c.localeCompare(y.c));
         const nb = F.list[0].brand; if (!mine.brand) { mine.brand = nb; mine.auto = Object.assign(mine.auto || {}, { brand: true }); if (live()) q('[name=brand]').value = nb; findBox(); }
-        if (F.list.length === 1) { await pickImg(F.list[0]); return; }
-        set(`${nb} 제품을 찾았어요. 내 옷과 같은 색을 눌러 주세요 (${F.list.length}가지).`);
+        if (F.list.length === 1 && !F.more) return pickImg(F.list[0]);
+        set(label(F));
       }
+      async function moreImg() {
+        const F = f0(), p = F.more, my = ++F.n, had = F.list.length, set = (st, bad) => { F.st = st; F.bad = !!bad; imgBox(); }; if (!p) return; F.more = null; F.busy = true;
+        await scan(p, p.more, F, my, set); if (my !== F.n) return; F.busy = false; F.list.sort((x, y) => x.c.localeCompare(y.c));
+        set(F.list.length ? (F.list.length > had ? '' : '다른 색은 더 없어요. ') + label(F) : `찾지 못했어요. ${p.brand} 공식 이미지에 ${mine.code} 번호가 없어요.`, !F.list.length);
+      }
+      const canvasOf = (i, max) => { const w0 = i.naturalWidth || i.width, h0 = i.naturalHeight || i.height, k = Math.min(1, max / Math.max(w0, h0)), c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k); c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0, c.width, c.height); return c; };
+      // 흰 바탕에 여백을 조금 두고 옮겨 작은 사진으로 저장
+      const card = c => { const k = 296 / Math.max(c.width, c.height), o = document.createElement('canvas'); o.width = Math.round(c.width * k) + 24; o.height = Math.round(c.height * k) + 24; const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.imageSmoothingQuality = 'high'; g.drawImage(c, 12, 12, o.width - 24, o.height - 24); return o.toDataURL('image/jpeg', .8); };
+      const white = h => { const v = [1, 3, 5].map(j => parseInt(h.slice(j, j + 2), 16)), lo = Math.min(...v), d = Math.max(...v) - lo; return (d < 14 && lo >= 205) || (d < 22 && lo >= 228) ? K.COLORS.화이트 : h; }; // 그림자 진 흰옷
+      const paint = h => { if (h && !mine.colorSet) { mine.hex = white(h); mine.color = K.colorName(mine.hex); } };
+      const slotNow = () => mine.kindSet || !mine.isNew || (mine.kind && mine.kind !== '맨투맨·후드') ? K.kindOf(mine.kind).slot : '';
+      const cutOut = async (c, say2) => { const r = await window.WearSeg.cut(c, slotNow(), say2); if (r) paint(K.dominant(r.getContext('2d').getImageData(0, 0, r.width, r.height).data)); return r; };
+      const why = e => e && e.message === 'seg_load' ? '옷 추출 도구를 내려받지 못해' : '옷을 구분하지 못해';
       async function pickImg(x) {
-        const F = f0(); F.pick = x.u; mine.img = x.u; mine.photo = '';
+        const F = f0(), my = ++F.n; F.busy = false; F.pick = x.u; mine.img = x.u; mine.photo = ''; mine.orig = null; mine.cut = false; let note = '';
+        const model = K.onModel(x.u); mine.busy = true; F.st = '대표이미지를 저장하는 중'; F.bad = false; fill();
         try { // 허용된 곳은 작은 사본을 저장해 인터넷 없이도 보이게 함
-          const i = await new Promise((ok, no) => { const m = new Image(); m.crossOrigin = 'anonymous'; m.onload = () => ok(m); m.onerror = no; m.src = x.u + '&cb=1'; });
-          const k = 320 / Math.max(i.naturalWidth, i.naturalHeight), c = document.createElement('canvas'); c.width = i.naturalWidth * k; c.height = i.naturalHeight * k; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height);
-          // 모델 사진: 하의는 가운데가 다리 사이 배경이라 허리 쪽에서 색을 찾고, 새하얀 배경은 뺌
+          const i = await new Promise((ok, no) => { const m = new Image(), t = setTimeout(no, 15000); m.crossOrigin = 'anonymous'; m.onload = () => { clearTimeout(t); ok(m); }; m.onerror = no; m.src = (model ? x.u.replace('wid=400', 'wid=800') : x.u) + '&cb=1'; });
+          const c = canvasOf(i, 900), g = c.getContext('2d', { willReadFrequently: true });
           const part = y => { const d = g.getImageData(Math.round(c.width * .35), Math.round(c.height * y), Math.round(c.width * .3), Math.round(c.height * (y < .3 ? .14 : .3))).data, o = []; for (let j = 0; j < d.length; j += 4) if (Math.min(d[j], d[j + 1], d[j + 2]) < 250) o.push(d[j], d[j + 1], d[j + 2], 255); return { o, full: o.length / d.length }; };
-          const mid = part(.35), low = K.kindOf(mine.kind).slot === '하의' || mid.full < .5, use = low ? part(.2) : mid, h0 = use.full > (low ? .6 : .3) ? K.dominant(use.o) : K.COLORS.화이트, v = [1, 3, 5].map(j => parseInt(h0.slice(j, j + 2), 16)), lo = Math.min(...v);
-          const h = Math.max(...v) - lo < 14 && lo >= 205 ? K.COLORS.화이트 : h0; // 그림자 진 흰옷
-          mine.photo = c.toDataURL('image/jpeg', .75); if (h && !mine.colorSet) { mine.hex = h; mine.color = K.colorName(h); }
-        } catch (e) { if (/uniqlo/.test(x.u) && !mine.colorSet) { mine.color = K.uqColor(x.c); mine.hex = K.COLORS[mine.color]; } }
-        F.st = `${x.brand} 대표이미지를 넣었어요. 같은 옷인지 확인해 주세요. 색상: ${mine.color}`; F.bad = false; fill();
+          const mid = part(.35), low = K.kindOf(mine.kind).slot === '하의' || mid.full < .5, use = low ? part(.2) : mid; // 하의는 가운데가 다리 사이 배경이라 허리 쪽에서 색을 찾음
+          paint(use.full > (low ? .6 : .3) ? K.dominant(use.o) : K.COLORS.화이트); mine.photo = card(c);
+          if (model) try { const r = await cutOut(c, m => { if (my === F.n) { F.st = m; imgBox(); } }); if (r && my === F.n) { mine.orig = c; mine.photo = card(r); mine.cut = true; note = ' 모델은 빼고 옷만 남겼어요.'; } else note = ' 옷을 구분하지 못해 모델 사진을 그대로 넣었어요.'; } catch (e) { note = ` ${why(e)} 모델 사진을 그대로 넣었어요.`; }
+        } catch (e) { if (/uniqlo/.test(x.u) && !mine.colorSet) { mine.color = K.uqColor(x.c); mine.hex = K.COLORS[mine.color]; } if (model) note = ` ${x.brand}은(는) 사진을 고칠 수 없게 막아 두어 모델 사진을 그대로 넣었어요.`; }
+        if (my !== F.n) { mine.busy = false; mine.photo = mine.img = ''; return fill(); }
+        mine.busy = false; F.st = `${x.brand} 대표이미지를 넣었어요.${note} 같은 옷인지 확인해 주세요. 색상: ${mine.color}`; F.bad = false; fill();
+      }
+      // 직접 넣은 사진에서 사람·배경을 빼고 옷만 남기기 / 되돌리기
+      async function cutMine() {
+        if (mine.cut) { mine.photo = card(mine.orig); mine.cut = false; mine.pmsg = '원래 사진으로 되돌렸어요.'; return fill(); }
+        mine.busy = true; mine.pmsg = '사진을 준비하는 중'; fill(); const tell = m => { mine.pmsg = m; const e = live() && q('[data-pm]'); if (e) e.textContent = m; };
+        try { if (!mine.orig) { const i = new Image(); i.src = mine.photo; await i.decode(); mine.orig = canvasOf(i, 900); }
+          const r = await cutOut(mine.orig, tell); if (r) { mine.photo = card(r); mine.cut = true; tell(`옷만 남겼어요. 색상: ${mine.color}`); } else tell('사진에서 옷을 찾지 못해 원래 사진을 그대로 두었어요. 종류가 맞는지 확인해 주세요.');
+        } catch (e) { tell(`${why(e)} 원래 사진을 그대로 두었어요.`); }
+        mine.busy = false; fill();
       }
       // 품번으로 제품 찾기: 새 창에서 제품을 확인하고 이름을 붙여넣으면 종류까지 채움
       const findBox = () => {
@@ -381,8 +421,8 @@
       q('[data-lf]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) { mine.lab = f; mine.turn = 0; mine.crop = null; mine.raw = ''; preview(); } };
       q('[data-gf]').onchange = async e => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        try { const c = await window.WearOCR.toCanvas(f, 320, 0), w = Math.round(c.width * .4), h = Math.round(c.height * .4), px = c.getContext('2d').getImageData(Math.round(c.width * .3), Math.round(c.height * .3), w, h).data;
-          mine.hex = K.dominant(px) || mine.hex; mine.color = K.colorName(mine.hex); mine.colorSet = true; mine.photo = c.toDataURL('image/jpeg', .7); say(`사진 가운데 색: ${mine.color}. 다르면 아래에서 골라 주세요.`); }
+        try { const big = await window.WearOCR.toCanvas(f, 900, 0), c = canvasOf(big, 320), w = Math.round(c.width * .4), h = Math.round(c.height * .4), px = c.getContext('2d').getImageData(Math.round(c.width * .3), Math.round(c.height * .3), w, h).data;
+          mine.hex = K.dominant(px) || mine.hex; mine.color = K.colorName(mine.hex); mine.colorSet = true; mine.photo = c.toDataURL('image/jpeg', .7); mine.img = ''; mine.orig = big; mine.cut = false; mine.pmsg = ''; say(`사진 가운데 색: ${mine.color}. 다르면 아래에서 골라 주세요.`); }
         catch (er) { say('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', true); } fill();
       };
       b.querySelectorAll('[name]').forEach(x => { x.oninput = () => { mine[x.name] = x.value; if (mine.auto) mine.auto[x.name] = false; if (x.name === 'kind') mine.kindSet = true;
