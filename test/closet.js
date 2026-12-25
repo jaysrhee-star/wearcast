@@ -90,6 +90,14 @@
     l.slice(1).forEach(x => { Object.keys(o).forEach(k => { if (!o[k]) o[k] = x[k]; }); if (x.size.length > o.size.length && x.size.indexOf(o.size) === 0) o.size = x.size; });
     return o;
   }
+  /** 한 옷의 라벨 사진 여러 장을 하나로. 앞 사진의 값을 먼저 쓰고 빈 항목만 뒤 사진으로 채움.
+      메이커와 번호가 서로 다른 사진에 있으면 그 메이커의 번호 모양으로 다시 찾음 */
+  function mergeLabels(list) {
+    const l = list.map(parseAll), o = l[0] || parseLabel(''); if (l.length < 2) return o;
+    l.slice(1).forEach(x => Object.keys(o).forEach(k => { if (!o[k]) o[k] = x[k]; }));
+    const own = l.find(x => x.brand); if (own && !own.code) { const n = own.brand === '유니클로' || own.brand === '지유(GU)' ? productNo : t => styleNo(t, own.brand); for (const t of list.flat()) { const m = n(t); if (m) { o.code = m; break; } } }
+    return o;
+  }
   // ---------- 제품 찾기 ----------
   /** 라벨 글자에서 유니클로식 6자리 상품번호. 예: 341-465185(46-27) → 465185 */
   function productNo(raw) {
@@ -203,6 +211,6 @@
     if (t) { g.cTop = t.hex; if (t.own) g.shortTop = /반팔|민소매/.test(t.own.kind); } if (b) { g.cBottom = b.hex; if (b.own) g.shortBottom = b.own.kind === '반바지'; } if (s) { g.cShoes = s.hex; if (s.own) g.boots = /부츠/.test(s.own.kind); } if (e) g.cPoint = e.hex;
     return g;
   }
-  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
+  const api = { SLOTS, KIND, kindOf, COLORS, colorName, dominant, parseLabel, parseAll, mergeLabels, productNo, styleNo, brandOf, imagePlans, onModel, okImg, uqColor, AUTO, searchLinks, guessKind, clean, merge, combos, figOf, harmony };
   root.WearCloset = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

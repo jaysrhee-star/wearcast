@@ -1,7 +1,7 @@
 /* WearCast 화면 */
 (function () {
   'use strict';
-  const L = window.WearLogic, VER = 'v2 테스트 9', KEY = 'wearcast-test.v1';
+  const L = window.WearLogic, VER = 'v2 테스트 10', KEY = 'wearcast-test.v1';
   const $ = s => document.querySelector(s), r0 = L.r0;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let P = { act: 'daily', sens: 0, last: null };           // 저장: 할 일, 추위 민감도, 마지막 날씨
@@ -253,12 +253,18 @@
     P.act = r.act; U.look = 0; save(); render(); toast(`‘${L.ACT[r.act].ko}’에 맞춰 추천했어요`);
   });
   // ---------- 옷장 ----------
-  function closetDlg() {
-    D = null;
-    open('내 옷장', `<button class="btn wide" data-add>옷 추가</button><div class="clo">${closet.length ? K.SLOTS.map(sl => { const l = closet.filter(i => K.kindOf(i.kind).slot === sl).sort((a, b) => b.at - a.at); return l.length ? `<h3>${sl} ${l.length}</h3><div class="tiles">` + l.map(i => `<button class="tile" data-e="${i.id}">${pic(i)}<span class="sz">${i.size ? '사이즈 ' + esc(i.size) : '사이즈 없음'}</span><b>${esc(i.name || i.kind)}</b><span class="mut">${esc([i.color, i.brand].filter(Boolean).join(' · '))}</span></button>`).join('') + '</div>' : ''; }).join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
-      <div class="chips" style="margin-top:18px">${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>`, b => {
-      b.querySelector('[data-add]').onclick = () => itemDlg({ kind: '맨투맨·후드', color: '블랙', hex: K.COLORS.블랙, thick: 0, isNew: true });
-      b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => itemDlg(Object.assign({}, closet.find(i => i.id === x.dataset.e))); });
+  function closetDlg(sel) {
+    D = null; if (!(sel instanceof Set)) sel = null; // sel: 지울 옷을 고르는 중이면 고른 id들
+    open('내 옷장', `${sel ? `<div class="pick"><b role="status">${sel.size ? `${sel.size}벌을 골랐어요` : '지울 옷을 눌러 고르세요'}</b><div class="chips"><button class="btn danger" data-dl ${sel.size ? '' : 'disabled'}>${sel.size ? `${sel.size}벌 ` : ''}지우기</button><button class="chip" data-all>${sel.size === closet.length ? '모두 해제' : '모두 고르기'}</button><button class="chip" data-cx>취소</button></div></div>` : `<button class="btn wide" data-add>옷 추가</button>`}<div class="clo">${closet.length ? K.SLOTS.map(sl => { const l = closet.filter(i => K.kindOf(i.kind).slot === sl).sort((a, b) => b.at - a.at); return l.length ? `<h3>${sl} ${l.length}</h3><div class="tiles">` + l.map(i => `<button class="tile" data-e="${i.id}" ${sel ? `aria-pressed="${sel.has(i.id)}"` : ''}>${pic(i)}<span class="sz">${i.size ? '사이즈 ' + esc(i.size) : '사이즈 없음'}</span><b>${esc(i.name || i.kind)}</b><span class="mut">${esc([i.color, i.brand].filter(Boolean).join(' · '))}</span></button>`).join('') + '</div>' : ''; }).join('') : '<p class="mut" style="margin-top:14px">아직 등록한 옷이 없어요. 라벨을 찍으면 사이즈, 색상, 소재를 읽어 채워 드려요.</p>'}</div>
+      <div class="chips" style="margin-top:18px">${closet.length && !sel ? '<button class="chip" data-ds>옷 지우기</button>' : ''}${closet.length ? '<button class="chip" data-exp>옷장 백업</button>' : ''}<button class="chip" data-imp>백업 가져오기</button></div><input type="file" accept=".json,application/json" data-f hidden><p class="mut" style="margin-top:8px">옷장은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>`, b => {
+      if (sel) {
+        const again = n => { const y = $('#dlg').scrollTop; closetDlg(n); $('#dlg').scrollTop = y; };
+        b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => { const n = new Set(sel); if (!n.delete(x.dataset.e)) n.add(x.dataset.e); again(n); }; });
+        b.querySelector('[data-all]').onclick = () => again(new Set(sel.size === closet.length ? [] : closet.map(i => i.id))); b.querySelector('[data-cx]').onclick = () => closetDlg();
+        b.querySelector('[data-dl]').onclick = () => { const n = sel.size, all = n === closet.length; if (n && confirm(`${all ? `옷장의 옷 ${n}벌을 모두` : `고른 옷 ${n}벌을`} 지울까요? 지우면 되돌릴 수 없어요.`) && saveCloset(closet.filter(i => !sel.has(i.id)))) { U.look = 0; closetDlg(); render(); toast(`옷 ${n}벌을 지웠어요`); } };
+      } else b.querySelector('[data-add]').onclick = () => itemDlg({ kind: '맨투맨·후드', color: '블랙', hex: K.COLORS.블랙, thick: 0, isNew: true });
+      if (!sel) b.querySelectorAll('[data-e]').forEach(x => { x.onclick = () => itemDlg(Object.assign({}, closet.find(i => i.id === x.dataset.e))); });
+      const ds = b.querySelector('[data-ds]'); if (ds) ds.onclick = () => { closetDlg(new Set()); $('#dlg').scrollTop = 0; };
       const ex = b.querySelector('[data-exp]'); if (ex) ex.onclick = exportCloset;
       const f = b.querySelector('[data-f]'); b.querySelector('[data-imp]').onclick = () => f.click();
       f.onchange = async () => { try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'wearcast' || !Array.isArray(j.items)) throw 0; const n = closet.length; if (saveCloset(K.merge(closet, j.items))) { closetDlg(); render(); toast(`옷 ${closet.length - n}벌을 더했어요`); } } catch (e) { toast('WearCast 백업 파일이 아니에요'); } };
@@ -272,7 +278,7 @@
   const FLD = [['name', '이름 (선택)', '예: 회사용 니트'], ['size', '사이즈', '예: 100 (L), 32, 270'], ['brand', '브랜드', ''], ['material', '소재', '예: 면 80%, 폴리에스터 20%'], ['code', '품번', ''], ['care', '세탁', '예: 드라이클리닝']];
   function itemDlg(d) {
     D = d; const mine = D;
-    open(D.isNew ? '옷 추가' : '옷 수정', `<div class="shot"><button class="btn" data-lab>라벨 찍기<br><small>사이즈·소재 읽기</small></button><button class="btn sec" data-gar>옷 사진 찍기<br><small>색상 찾기</small></button></div><input type="file" accept="image/*" data-lf hidden><input type="file" accept="image/*" data-gf hidden>
+    open(D.isNew ? '옷 추가' : '옷 수정', `<div class="shot"><button class="btn" data-lab>라벨 찍기<br><small>여러 장 가능</small></button><button class="btn sec" data-gar>옷 사진 찍기<br><small>색상 찾기</small></button></div><input type="file" accept="image/*" multiple data-lf hidden><input type="file" accept="image/*" data-gf hidden>
       <p class="stat" data-st role="status"></p><div data-raw></div><div data-imgs></div><div data-find></div>
       <label class="f">종류<select name="kind">${K.SLOTS.map(sl => `<optgroup label="${sl}">${K.KIND.filter(k => k.slot === sl).map(k => `<option>${k.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <div class="f" style="margin-top:12px;font-size:14px;color:var(--mut)">색상 <b data-cn style="color:var(--ink)"></b><div class="cols">${Object.entries(K.COLORS).map(([n, h]) => `<button type="button" data-c="${n}" aria-label="${n}" title="${n}"><i style="background:${h}"></i></button>`).join('')}</div></div>
@@ -281,6 +287,10 @@
       <label class="f">메모<textarea name="note" placeholder="예: 살짝 큼, 검정 바지와 잘 어울림"></textarea></label><div data-ph style="margin-top:12px"></div>
       <button class="btn wide" data-save style="margin-top:16px">저장</button><button class="btn sec wide" data-back style="margin-top:8px">옷장으로</button>${D.isNew ? '' : '<button class="btn sec wide del" data-del style="margin-top:8px">이 옷 지우기</button>'}`, b => {
       const q = s => b.querySelector(s), live = () => D === mine && document.contains(q('[data-st]') || document.createElement('i'));
+      // 라벨 사진 목록. 사진마다 { f 원본, turn, crop, pv 미리보기, th 작은 그림, texts 읽은 글자 }
+      const MAXL = 6, labs = () => mine.labs || (mine.labs = []), cur = () => labs()[mine.li || 0] || null;
+      const readTxt = () => labs().length > 1 ? `${labs().length}장 모두 읽기` : cur() && cur().crop ? '선택한 부분 읽기' : '전체 읽기';
+      const openLab = async x => { x.pv = await window.WearOCR.toCanvas(x.f, 900, x.turn); const k = 120 / Math.max(x.pv.width, x.pv.height), c = document.createElement('canvas'); c.width = Math.max(1, x.pv.width * k); c.height = Math.max(1, x.pv.height * k); c.getContext('2d').drawImage(x.pv, 0, 0, c.width, c.height); x.th = c.toDataURL('image/jpeg', .7); };
       const fill = () => {
         if (!live()) return;
         ['kind', 'thick', 'note'].concat(FLD.map(x => x[0])).forEach(k => { q(`[name=${k}]`).value = mine[k] == null ? '' : mine[k]; });
@@ -290,8 +300,14 @@
         const cb = q('[data-cut]'); if (cb) cb.onclick = cutMine;
         const st = q('[data-st]'); st.textContent = mine.msg || ''; st.className = 'stat' + (mine.bad ? ' bad' : '');
         const box = q('[data-raw]');
-        box.innerHTML = (mine.lab && !mine.busy && mine.pv ? `<div class="crop"><p><b>라벨 글자 부분을 손가락으로 네모나게 그려 주세요.</b></p><canvas data-cv role="img" aria-label="찍은 라벨 사진"></canvas><div class="chips"><button class="btn" data-read>${mine.crop ? '선택한 부분 읽기' : '전체 읽기'}</button><button class="chip" data-turn>사진 돌리기</button></div></div>` : '') + (mine.raw && !mine.busy ? `<details><summary>라벨에서 읽은 글자 보기</summary><pre>${esc(mine.raw)}</pre></details>` : '');
-        if (q('[data-cv]')) cropUi(q('[data-cv]'), q('[data-read]')), q('[data-read]').onclick = readLabel, q('[data-turn]').onclick = () => { mine.turn = ((mine.turn || 0) + 1) % 4; mine.crop = null; preview(); };
+        const L1 = cur(), many = labs().length;
+        box.innerHTML = (L1 && !mine.busy ? `<div class="crop">${many > 1 ? `<div class="labs" role="group" aria-label="라벨 사진 ${many}장">${labs().map((x, i) => `<button type="button" data-li="${i}" aria-pressed="${x === L1}" aria-label="라벨 사진 ${i + 1}${x.texts ? ' 읽음' : ''}"><img src="${x.th}" alt=""><i>${x.texts ? '✓' : i + 1}</i></button>`).join('')}</div>` : ''}<p><b>${many > 1 ? `${mine.li + 1}번째 사진: ` : ''}라벨 글자 부분을 손가락으로 네모나게 그려 주세요.</b></p><canvas data-cv role="img" aria-label="찍은 라벨 사진"></canvas><div class="chips"><button class="btn" data-read>${readTxt()}</button><button class="chip" data-turn>사진 돌리기</button>${many < MAXL ? '<button class="chip" data-more>사진 더하기</button>' : ''}<button class="chip" data-lx>이 사진 빼기</button></div></div>` : '') + (mine.raw && !mine.busy ? `<details><summary>라벨에서 읽은 글자 보기</summary><pre>${esc(mine.raw)}</pre></details>` : '');
+        if (q('[data-cv]')) {
+          cropUi(q('[data-cv]'), q('[data-read]')); q('[data-read]').onclick = readLabel; const mo = q('[data-more]'); if (mo) mo.onclick = () => q('[data-lf]').click();
+          q('[data-turn]').onclick = async () => { L1.turn = (L1.turn + 1) % 4; L1.crop = L1.texts = null; mine.busy = true; say('사진을 돌리는 중'); fill(); try { await openLab(L1); say(''); } catch (e) { say('사진을 돌리지 못했어요.', true); } mine.busy = false; fill(); };
+          q('[data-lx]').onclick = () => { mine.labs = labs().filter(x => x !== L1); mine.li = Math.max(0, Math.min(mine.li, mine.labs.length - 1)); if (!mine.labs.length) mine.raw = ''; say(''); fill(); };
+          b.querySelectorAll('[data-li]').forEach(x => { x.onclick = () => { mine.li = +x.dataset.li; fill(); }; });
+        }
         findBox(); imgBox();
         b.querySelectorAll('[data-lab],[data-gar],[data-save]').forEach(x => { x.disabled = !!mine.busy; });
       };
@@ -383,28 +399,34 @@
         const u = box.querySelector('[data-lk=uniqlo]'); if (u) u.onclick = () => { if (!mine.brand) { mine.brand = '유니클로'; mine.auto = Object.assign(mine.auto || {}, { brand: true }); q('[name=brand]').value = mine.brand; } };
       };
       const say = (m, bad) => { mine.msg = m; mine.bad = bad; const st = live() && q('[data-st]'); if (st) { st.textContent = m; st.className = 'stat' + (bad ? ' bad' : ''); } };
-      async function preview() {
-        mine.busy = true; say('사진을 여는 중'); fill();
-        try { mine.pv = await window.WearOCR.toCanvas(mine.lab, 900, mine.turn); mine.busy = false; say(''); }
-        catch (e) { mine.busy = false; mine.lab = mine.pv = null; say(`이 사진은 열 수 없어요. 다른 사진을 골라 주세요. (${mine.err || '형식 문제'})`, true); }
-        fill();
+      async function addLabs(files) {
+        const room = MAXL - labs().length, take = files.slice(0, room), over = files.length - take.length; let bad = 0; mine.busy = true;
+        for (const [i, f] of take.entries()) { say(`사진을 여는 중${take.length > 1 ? ` (${i + 1}/${take.length})` : ''}`); if (!i) fill(); const x = { f, turn: 0, crop: null, texts: null }; try { await openLab(x); labs().push(x); mine.li = labs().length - 1; } catch (e) { bad++; } }
+        if (take.length > 1 && labs().length) mine.li = Math.max(0, labs().length - take.length + bad); mine.busy = false;
+        const n = [bad && `사진 ${bad}장은 열 수 없어요. 다른 사진을 골라 주세요.`, over > 0 && `라벨 사진은 ${MAXL}장까지 넣을 수 있어 ${over}장은 뺐어요.`].filter(Boolean); say(n.join(' '), !!n.length); fill();
       }
       function cropUi(cv, btn) {
-        const pv = mine.pv, x = cv.getContext('2d'); cv.width = pv.width; cv.height = pv.height; let s = null;
-        const draw = () => { x.drawImage(pv, 0, 0); const k = mine.crop; if (!k) return; const X = k.x * cv.width, Y = k.y * cv.height, W = k.w * cv.width, H = k.h * cv.height; x.fillStyle = 'rgba(8,18,24,.55)'; x.beginPath(); x.rect(0, 0, cv.width, cv.height); x.rect(X, Y, W, H); x.fill('evenodd'); x.strokeStyle = '#ffd23f'; x.lineWidth = 5; x.strokeRect(X, Y, W, H); };
+        const me = cur(), pv = me.pv, x = cv.getContext('2d'); cv.width = pv.width; cv.height = pv.height; let s = null;
+        const draw = () => { x.drawImage(pv, 0, 0); const k = me.crop; if (!k) return; const X = k.x * cv.width, Y = k.y * cv.height, W = k.w * cv.width, H = k.h * cv.height; x.fillStyle = 'rgba(8,18,24,.55)'; x.beginPath(); x.rect(0, 0, cv.width, cv.height); x.rect(X, Y, W, H); x.fill('evenodd'); x.strokeStyle = '#ffd23f'; x.lineWidth = 5; x.strokeRect(X, Y, W, H); };
         const at = e => { const r = cv.getBoundingClientRect(), c = v => Math.max(0, Math.min(1, v)); return [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)]; };
         cv.onpointerdown = e => { s = at(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); };
-        cv.onpointermove = e => { if (!s) return; const p = at(e); mine.crop = { x: Math.min(s[0], p[0]), y: Math.min(s[1], p[1]), w: Math.abs(p[0] - s[0]), h: Math.abs(p[1] - s[1]) }; draw(); };
-        cv.onpointerup = cv.onpointercancel = () => { s = null; if (mine.crop && (mine.crop.w < .05 || mine.crop.h < .03)) mine.crop = null; draw(); btn.textContent = mine.crop ? '선택한 부분 읽기' : '전체 읽기'; };
+        cv.onpointermove = e => { if (!s) return; const p = at(e); me.texts = null; me.crop = { x: Math.min(s[0], p[0]), y: Math.min(s[1], p[1]), w: Math.abs(p[0] - s[0]), h: Math.abs(p[1] - s[1]) }; draw(); };
+        cv.onpointerup = cv.onpointercancel = () => { s = null; if (me.crop && (me.crop.w < .05 || me.crop.h < .03)) me.crop = null; draw(); btn.textContent = readTxt(); };
         draw();
       }
       async function readLabel() {
         mine.busy = true; mine.raw = ''; say('사진을 준비하는 중'); fill();
         try {
           const count = v => ['size', 'material', 'code', 'brand', 'care', 'color', 'madeIn'].filter(k => v[k]).length;
-          const r = await window.WearOCR.read(mine.lab, { turn: mine.turn, crop: mine.crop, progress: m => say(m), score: t => count(K.parseLabel(t)), enough: t => { const x = K.parseAll(t); return !!(x.size && x.material && (x.code || x.color)); } });
-          if (r.turned) { mine.turn = r.turn; mine.crop = null; mine.pv = await window.WearOCR.toCanvas(mine.lab, 900, mine.turn); }
-          const v = K.parseAll(r.texts), got = []; mine.raw = r.texts.map(x => x.replace(/\n\s*\n/g, '\n').trim()).filter(Boolean).join('\n\n[다시 읽은 결과]\n');
+          const all = labs(), n = all.length, bad = [];
+          for (const [i, x] of all.entries()) { // 이미 읽은 사진은 다시 읽지 않음
+            if (x.texts) continue; const at = n > 1 ? `${i + 1}/${n}번째 사진: ` : '';
+            const enough = t => { const y = K.parseAll(t); return !!(y.size && y.material && (y.code || y.color)); };
+            const r = await window.WearOCR.read(x.f, { turn: x.turn, crop: x.crop, progress: m => say(at + m), score: t => count(K.parseLabel(t)), enough });
+            if (r.turned) { x.turn = r.turn; x.crop = null; await openLab(x); } x.texts = r.texts; if (!count(K.parseAll(r.texts))) bad.push(i + 1);
+          }
+          const v = K.mergeLabels(all.map(x => x.texts)), got = [], txt = a => a.map(t => t.replace(/\n\s*\n/g, '\n').trim()).filter(Boolean).join('\n\n[다시 읽은 결과]\n');
+          mine.raw = all.map((x, i) => (n > 1 ? `[${i + 1}번째 사진]\n` : '') + txt(x.texts)).join('\n\n').trim();
           // 직접 입력한 값은 지키고, 이전에 라벨에서 읽은 값만 새 값으로 바꿈
           mine.auto = mine.auto || {};
           const set = (k, x, ko) => { if (!x) return; if (!mine[k] || mine.auto[k]) { mine[k] = x; mine.auto[k] = true; got.push(ko); } };
@@ -413,12 +435,12 @@
           if (v.kind && !mine.kindSet && mine.isNew) { mine.kind = v.kind; got.push('종류'); }
           setTimeout(findImg, 50);
           mine.busy = false; const no = [!mine.size && '사이즈', !v.color && !mine.colorSet && '색상'].filter(Boolean);
-          say(got.length ? `라벨에서 채웠어요: ${got.join(', ')}. 잘못 읽을 수 있으니 꼭 확인해 주세요.${no.length ? ` 찾지 못한 항목: ${no.join(', ')}` : ''}${v.brand || mine.brand ? '' : ' 메이커 이름은 라벨에서 찾지 못했어요.'}` : '글자를 알아보지 못했어요. 라벨 글자 부분만 네모로 그려 다시 읽거나, 라벨을 펴서 가까이 다시 찍어 주세요.', !got.length);
+          say(got.length ? `라벨${n > 1 ? ` ${n}장` : ''}에서 채웠어요: ${got.join(', ')}.${n > 1 && bad.length ? ` ${bad.join(', ')}번째 사진에서는 알아본 내용이 없어요.` : ''} 잘못 읽을 수 있으니 꼭 확인해 주세요.${no.length ? ` 찾지 못한 항목: ${no.join(', ')}` : ''}${v.brand || mine.brand ? '' : ' 메이커 이름은 라벨에서 찾지 못했어요.'}` : '글자를 알아보지 못했어요. 라벨 글자 부분만 네모로 그려 다시 읽거나, 라벨을 펴서 가까이 다시 찍어 주세요.', !got.length);
         } catch (e) { mine.busy = false; say(e && e.message === 'ocr_load' ? '글자 인식 도구를 내려받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.' : `읽는 중 오류가 났어요. 다시 눌러 보고, 계속되면 이 화면을 캡처해 주세요. (오류: ${String(e && e.message || e).slice(0, 120)})`, true); }
         fill();
       }
       q('[data-lab]').onclick = () => q('[data-lf]').click(); q('[data-gar]').onclick = () => q('[data-gf]').click();
-      q('[data-lf]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) { mine.lab = f; mine.turn = 0; mine.crop = null; mine.raw = ''; preview(); } };
+      q('[data-lf]').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addLabs(f); };
       q('[data-gf]').onchange = async e => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
         try { const big = await window.WearOCR.toCanvas(f, 900, 0), c = canvasOf(big, 320), w = Math.round(c.width * .4), h = Math.round(c.height * .4), px = c.getContext('2d').getImageData(Math.round(c.width * .3), Math.round(c.height * .3), w, h).data;
